@@ -12,10 +12,10 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from interface_module.window import MainWindowUI
 from physics.config import SimulationConfig
 from physics.engine import simulate
-from ui_loader import resource_path
+from ui_loader import load_stylesheet
 
 APP_NAME = "KinemaSim"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 CONFIG_EXTENSION = ".kinemasim.json"
 
 
@@ -67,6 +67,8 @@ class App(QObject):
     def init_window(self):
         w = self.windowUI
         w.simulation_requested.connect(self.run_simulation)
+        w.settings_panel.save_config_requested.connect(lambda: self.save_config())
+        w.settings_panel.load_config_requested.connect(lambda: self.load_config())
         w.action_save_config.triggered.connect(lambda: self.save_config())
         w.action_load_config.triggered.connect(lambda: self.load_config())
         w.action_reset_view.triggered.connect(w._reset_views)
@@ -76,15 +78,10 @@ class App(QObject):
         w.closeEvent = self.close_application
 
     def start(self, qapp: QApplication):
-        log_prefix = f"[{APP_NAME}]"
-        print(f"{log_prefix} ▶ Запуск...")
         self.appApplication = qapp
-        with open(resource_path("resources", "style.qss"), "r", encoding="utf-8") as f:
-            qapp.setStyleSheet(f.read())
-        print(f"{log_prefix} ✓ Тема применена")
+        qapp.setStyleSheet(load_stylesheet())
         self.windowUI.show()
         exit_code = qapp.exec()
-        print(f"{log_prefix} ✕ Выход (код {exit_code})")
         sys.exit(exit_code)
 
     # ─── Симуляция ───────────────────────────────────────────────────
@@ -92,12 +89,17 @@ class App(QObject):
     def run_simulation(self):
         """Собирает настройки из окна и запускает расчёт в фоновом потоке."""
         if self._sim_busy:
-            return  # предыдущий расчёт ещё идёт
+            return
+        try:
+            config = self.windowUI.settings_panel.collect_config()
+        except ValueError as e:
+            QMessageBox.warning(self.windowUI, "Некорректные параметры", str(e))
+            return
         self._sim_busy = True
-        self.sim_worker.config = self.windowUI.settings_panel.collect_config()
+        self.sim_worker.config = config
         self.sim_worker.started_at = time.perf_counter()
         self.windowUI.settings_panel.btn_run.setEnabled(False)
-        self.windowUI.statusBar().showMessage("⏳ Считаю симуляцию…")
+        self.windowUI.statusBar().showMessage("Выполняется расчёт…")
         QMetaObject.invokeMethod(self.sim_worker, "run", Qt.ConnectionType.QueuedConnection)
 
     def on_simulation_finished(self, result):
@@ -114,20 +116,21 @@ class App(QObject):
         self.windowUI.add_run(result, name)
 
         r = result.results
+        steps_str = f"{len(result.t):,}".replace(",", " ")
         self.windowUI.statusBar().showMessage(
-            f"✓ {result.status.lower()}: {len(result.t):,} шагов за {elapsed_ms:.0f} мс — "
+            f"{result.status}: {steps_str} шагов за {elapsed_ms:.0f} мс — "
             f"дальность {r['range']:.1f} м, высота {r['max_height']:.1f} м, "
-            f"время {r['flight_time']:.2f} с".replace(",", " "))
+            f"время {r['flight_time']:.2f} с")
 
     def on_simulation_failed(self, message: str):
         self._sim_busy = False
         self.windowUI.settings_panel.btn_run.setEnabled(True)
-        self.windowUI.statusBar().showMessage(f"✗ Ошибка симуляции: {message}")
+        self.windowUI.statusBar().showMessage(f"Ошибка симуляции: {message}")
         QMessageBox.warning(self.windowUI, "Ошибка симуляции", message)
 
     def close_application(self, event):
-        if self._sim_busy:  # даём фоновому расчёту доделать, окно остаётся живым
-            self.windowUI.statusBar().showMessage("⏳ Дожимаю расчёт перед выходом…")
+        if self._sim_busy:
+            self.windowUI.statusBar().showMessage("Завершение расчёта перед выходом…")
             deadline = time.time() + 30
             while self._sim_busy and time.time() < deadline:
                 QApplication.processEvents()
@@ -149,10 +152,15 @@ class App(QObject):
             return
         if not path.endswith(CONFIG_EXTENSION):
             path += CONFIG_EXTENSION
-        config = self.windowUI.settings_panel.collect_config().to_dict()
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(config, f, ensure_ascii=False, indent=2)
-        self.windowUI.statusBar().showMessage(f"✓ Настройки сохранены: {path}")
+        try:
+            config = self.windowUI.settings_panel.collect_config().to_dict()
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(config, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            QMessageBox.warning(self.windowUI, "Ошибка сохранения",
+                                f"Не удалось сохранить настройки:\n{e}")
+            return
+        self.windowUI.statusBar().showMessage(f"Настройки сохранены: {path}")
 
     def load_config(self, path: str | None=None):
         if not path:
@@ -169,36 +177,42 @@ class App(QObject):
                                 f"Не удалось загрузить настройки:\n{e}")
             return
         self.windowUI.settings_panel.apply_config(config)
-        self.windowUI.statusBar().showMessage(f"✓ Настройки загружены: {path}")
+        self.windowUI.statusBar().showMessage(f"Настройки загружены: {path}")
 
     def export_csv(self):
+        if not self.windowUI.runs_panel.active():
+            QMessageBox.information(self.windowUI, "Экспорт CSV", "Сначала запустите симуляцию.")
+            return
         path, _ = QFileDialog.getSaveFileName(
             self.windowUI, "Экспорт данных полёта в CSV",
             "kinemasim_data.csv", "CSV (*.csv)")
-        if path:
-            if not path.endswith(".csv"):
-                path += ".csv"
-            self.windowUI.export_csv(path)
-            self.windowUI.statusBar().showMessage(f"✓ Данные сохранены: {path}")
+        if not path:
+            return
+        if not path.endswith(".csv"):
+            path += ".csv"
+        try:
+            if self.windowUI.export_csv(path):
+                self.windowUI.statusBar().showMessage(f"Данные сохранены: {path}")
+        except Exception as e:
+            QMessageBox.warning(self.windowUI, "Ошибка экспорта",
+                                f"Не удалось сохранить CSV:\n{e}")
 
     def show_about(self):
         QMessageBox.about(
             self.windowUI, f"О {APP_NAME}",
             f"<h3>{APP_NAME} {APP_VERSION}</h3>"
-            "<p>Симулятор и визуализация кинематики: от брошенного камня до пули "
-            "снайперской винтовки.</p>"
-            "<p>Моделируются: сила тяжести, квадратичное сопротивление воздуха "
-            "с падением плотности по высоте, ветер, эффект Магнуса, сила Архимеда "
-            "и отскоки. Три численных интегратора: Эйлер, Верле и Рунге–Кутта 4.</p>"
-            "<p style='color:#98a2b3'>PySide6 · собственный рендер графиков на QPainter</p>")
+            "<p>Симулятор и визуализация 2D-кинематики и внешней баллистики.</p>"
+            "<p>Моделируются сила тяжести, квадратичное сопротивление воздуха "
+            "с экспоненциальным падением плотности по высоте, ветер, эффект Магнуса, "
+            "сила Архимеда и отскоки. Интеграторы: симплектический Эйлер, Верле и Рунге–Кутта 4.</p>"
+            "<p style='color:#7d8594'>PySide6 · QPainter</p>")
 
 
 def main():
     global app, application
 
     arg_parser = argparse.ArgumentParser(
-        APP_NAME, description="Симулятор и визуализация кинематики: "
-        "настраивается всё — от брошенного камня до выстрела пули.")
+        APP_NAME, description="Симулятор и визуализация 2D-кинематики.")
     arg_parser.add_argument("--config", nargs="?", default=None,
                             help="путь к JSON-файлу с настройками симуляции")
     arguments = arg_parser.parse_args()

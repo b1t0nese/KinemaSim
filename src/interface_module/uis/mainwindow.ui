@@ -6,59 +6,47 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1500</width>
-    <height>920</height>
+    <width>1480</width>
+    <height>900</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>1180</width>
-    <height>740</height>
+    <width>1140</width>
+    <height>700</height>
    </size>
   </property>
   <property name="windowTitle">
-   <string>KinemaSim — симулятор кинематики</string>
+   <string>KinemaSim</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <layout class="QHBoxLayout" name="main_layout">
-    <property name="leftMargin"><number>8</number></property>
-    <property name="topMargin"><number>8</number></property>
-    <property name="rightMargin"><number>8</number></property>
-    <property name="bottomMargin"><number>8</number></property>
-    <property name="spacing"><number>8</number></property>
+    <property name="leftMargin"><number>0</number></property>
+    <property name="topMargin"><number>0</number></property>
+    <property name="rightMargin"><number>0</number></property>
+    <property name="bottomMargin"><number>0</number></property>
+    <property name="spacing"><number>0</number></property>
     <item>
-     <widget class="QScrollArea" name="settings_scroll">
-      <property name="widgetResizable">
-       <bool>true</bool>
-      </property>
+     <widget class="QWidget" name="settings_container">
       <property name="minimumSize">
        <size>
-        <width>316</width>
+        <width>305</width>
         <height>0</height>
        </size>
       </property>
       <property name="maximumSize">
        <size>
-        <width>340</width>
+        <width>325</width>
         <height>16777215</height>
        </size>
       </property>
-      <widget class="QWidget" name="settings_scroll_content">
-       <property name="geometry">
-        <rect>
-         <x>0</x>
-         <y>0</y>
-         <width>300</width>
-         <height>600</height>
-        </rect>
-       </property>
-       <layout class="QVBoxLayout" name="settings_content_layout">
-        <property name="leftMargin"><number>0</number></property>
-        <property name="topMargin"><number>0</number></property>
-        <property name="rightMargin"><number>0</number></property>
-        <property name="bottomMargin"><number>0</number></property>
-       </layout>
-      </widget>
+      <layout class="QVBoxLayout" name="settings_container_layout">
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <property name="spacing"><number>0</number></property>
+      </layout>
      </widget>
     </item>
     <item>
@@ -68,16 +56,21 @@
       </property>
       <widget class="QWidget" name="sim_tab">
        <attribute name="title">
-        <string>🚀 Симуляция</string>
+        <string>Траектория</string>
        </attribute>
        <layout class="QVBoxLayout" name="sim_layout">
+        <property name="leftMargin"><number>12</number></property>
         <property name="topMargin"><number>10</number></property>
+        <property name="rightMargin"><number>12</number></property>
+        <property name="bottomMargin"><number>10</number></property>
+        <property name="spacing"><number>8</number></property>
         <item>
          <layout class="QHBoxLayout" name="options_row">
+          <property name="spacing"><number>14</number></property>
           <item>
            <widget class="QCheckBox" name="cb_equal_scale">
             <property name="toolTip">
-             <string>Одинаковое соотношение метров на пиксель по осям X и Y — траектория без искажения формы (у пули будет почти плоской)</string>
+             <string>Одинаковое соотношение метров на пиксель по осям X и Y</string>
             </property>
             <property name="text">
              <string>Равный масштаб</string>
@@ -87,7 +80,7 @@
           <item>
            <widget class="QCheckBox" name="cb_show_vectors">
             <property name="toolTip">
-             <string>Показывать векторы скорости (зелёный) и ускорения (оранжевый) у снаряда</string>
+             <string>Показывать векторы скорости и ускорения у снаряда</string>
             </property>
             <property name="text">
              <string>Векторы</string>
@@ -123,10 +116,13 @@
           <item>
            <widget class="QPushButton" name="btn_reset_view">
             <property name="toolTip">
-             <string>Вернуть масштаб графика к полному виду траектории</string>
+             <string>Вернуть масштаб графика к полному виду траектории (Ctrl+R)</string>
             </property>
             <property name="text">
-             <string>⤢ Сбросить вид</string>
+             <string>Сбросить вид</string>
+            </property>
+            <property name="secondary" stdset="0">
+             <bool>true</bool>
             </property>
            </widget>
           </item>
@@ -136,7 +132,10 @@
              <string>Сохранить текущий график в PNG</string>
             </property>
             <property name="text">
-             <string>💾 PNG</string>
+             <string>Экспорт PNG</string>
+            </property>
+            <property name="secondary" stdset="0">
+             <bool>true</bool>
             </property>
            </widget>
           </item>
@@ -147,15 +146,24 @@
           <property name="orientation">
            <enum>Qt::Horizontal</enum>
           </property>
+          <property name="handleWidth">
+           <number>6</number>
+          </property>
           <widget class="QWidget" name="chart_container">
            <layout class="QVBoxLayout" name="chart_layout">
             <property name="leftMargin"><number>0</number></property>
             <property name="topMargin"><number>0</number></property>
-            <property name="rightMargin"><number>0</number></property>
+            <property name="rightMargin"><number>6</number></property>
             <property name="bottomMargin"><number>0</number></property>
            </layout>
           </widget>
           <widget class="QWidget" name="side_container">
+           <property name="minimumSize">
+            <size>
+             <width>290</width>
+             <height>0</height>
+            </size>
+           </property>
            <property name="maximumSize">
             <size>
              <width>380</width>
@@ -163,7 +171,7 @@
             </size>
            </property>
            <layout class="QVBoxLayout" name="side_layout">
-            <property name="leftMargin"><number>0</number></property>
+            <property name="leftMargin"><number>6</number></property>
             <property name="topMargin"><number>0</number></property>
             <property name="rightMargin"><number>0</number></property>
             <property name="bottomMargin"><number>0</number></property>
@@ -206,10 +214,14 @@
       </widget>
       <widget class="QWidget" name="analysis_tab">
        <attribute name="title">
-        <string>📈 Графики</string>
+        <string>Графики</string>
        </attribute>
        <layout class="QGridLayout" name="analysis_layout">
-        <property name="topMargin"><number>10</number></property>
+        <property name="leftMargin"><number>12</number></property>
+        <property name="topMargin"><number>12</number></property>
+        <property name="rightMargin"><number>12</number></property>
+        <property name="bottomMargin"><number>12</number></property>
+        <property name="spacing"><number>10</number></property>
         <item row="0" column="0">
          <widget class="QWidget" name="chart_h_container">
           <layout class="QVBoxLayout" name="chart_h_layout">
@@ -254,10 +266,14 @@
       </widget>
       <widget class="QWidget" name="data_tab">
        <attribute name="title">
-        <string>📊 Данные</string>
+        <string>Таблица данных</string>
        </attribute>
        <layout class="QVBoxLayout" name="data_layout">
+        <property name="leftMargin"><number>12</number></property>
         <property name="topMargin"><number>10</number></property>
+        <property name="rightMargin"><number>12</number></property>
+        <property name="bottomMargin"><number>12</number></property>
+        <property name="spacing"><number>8</number></property>
         <item>
          <layout class="QHBoxLayout" name="data_top_row">
           <item>
@@ -286,7 +302,10 @@
           <item>
            <widget class="QPushButton" name="btn_export_csv">
             <property name="text">
-             <string>📄 Экспорт CSV</string>
+             <string>Экспорт CSV</string>
+            </property>
+            <property name="secondary" stdset="0">
+             <bool>true</bool>
             </property>
            </widget>
           </item>
@@ -306,7 +325,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>1500</width>
+     <width>1480</width>
      <height>24</height>
     </rect>
    </property>
@@ -392,8 +411,8 @@
      <y>-1</y>
     </hint>
     <hint type="destinationlabel">
-     <x>749</x>
-     <y>459</y>
+     <x>740</x>
+     <y>450</y>
     </hint>
    </hints>
   </connection>

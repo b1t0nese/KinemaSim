@@ -7,14 +7,14 @@
     <x>0</x>
     <y>0</y>
     <width>900</width>
-    <height>48</height>
+    <height>44</height>
    </rect>
   </property>
   <layout class="QHBoxLayout" name="playback_bar_layout">
    <property name="spacing"><number>8</number></property>
    <property name="leftMargin"><number>10</number></property>
    <property name="topMargin"><number>6</number></property>
-   <property name="rightMargin"><number>10</number></property>
+   <property name="rightMargin"><number>12</number></property>
    <property name="bottomMargin"><number>6</number></property>
    <item>
     <widget class="QPushButton" name="btn_step_back">
@@ -22,7 +22,7 @@
       <string>Шаг назад по времени (←)</string>
      </property>
      <property name="text">
-      <string>⏮</string>
+      <string>‹</string>
      </property>
     </widget>
    </item>
@@ -32,7 +32,7 @@
       <string>Воспроизвести / пауза (Пробел)</string>
      </property>
      <property name="text">
-      <string>▶ Играть</string>
+      <string>Играть</string>
      </property>
     </widget>
    </item>
@@ -42,7 +42,7 @@
       <string>Остановить и вернуться в начало</string>
      </property>
      <property name="text">
-      <string>⏹</string>
+      <string>■</string>
      </property>
     </widget>
    </item>
@@ -52,7 +52,7 @@
       <string>Шаг вперёд по времени (→)</string>
      </property>
      <property name="text">
-      <string>⏭</string>
+      <string>›</string>
      </property>
     </widget>
    </item>
@@ -60,12 +60,12 @@
     <widget class="QLabel" name="label_time">
      <property name="minimumSize">
       <size>
-       <width>170</width>
+       <width>155</width>
        <height>0</height>
       </size>
      </property>
      <property name="text">
-      <string>t = 0.000 / 0.000 с</string>
+      <string>0.000 / 0.000 с</string>
      </property>
      <property name="class" stdset="0">
       <string>value</string>
@@ -85,7 +85,7 @@
    <item>
     <widget class="QLabel" name="label_speed_caption">
      <property name="text">
-      <string>Скорость:</string>
+      <string>Скорость</string>
      </property>
      <property name="class" stdset="0">
       <string>dim</string>
@@ -95,12 +95,18 @@
    <item>
     <widget class="QSlider" name="slider_speed">
      <property name="toolTip">
-      <string>Скорость воспроизведения (0.05× – 50×, медленно для камня, быстро для пули)</string>
+      <string>Скорость воспроизведения (0.05× – 50×)</string>
      </property>
      <property name="minimumSize">
       <size>
-       <width>130</width>
+       <width>110</width>
        <height>0</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>140</width>
+       <height>16777215</height>
       </size>
      </property>
      <property name="maximum">
@@ -115,12 +121,15 @@
     <widget class="QLabel" name="label_speed">
      <property name="minimumSize">
       <size>
-       <width>52</width>
+       <width>48</width>
        <height>0</height>
       </size>
      </property>
+     <property name="alignment">
+      <set>Qt::AlignRight|Qt::AlignVCenter</set>
+     </property>
      <property name="text">
-      <string>×1.0</string>
+      <string>1.0×</string>
      </property>
      <property name="class" stdset="0">
       <string>value</string>

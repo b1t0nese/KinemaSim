@@ -51,12 +51,36 @@ class SimulationConfig:
     def __post_init__(self):
         if self.integrator not in INTEGRATORS:
             raise ValueError(f"Неизвестный интегратор: {self.integrator}")
+        if self.mass <= 0:
+            raise ValueError(f"Масса должна быть больше 0 (получено {self.mass})")
+        if self.diameter < 0:
+            raise ValueError(f"Диаметр не может быть отрицательным (получено {self.diameter})")
+        if self.drag_coefficient < 0:
+            raise ValueError(f"Коэффициент сопротивления Cd не может быть отрицательным ({self.drag_coefficient})")
+        if self.gravity < 0:
+            raise ValueError(f"Гравитация не может быть отрицательной ({self.gravity})")
+        if self.air_density < 0:
+            raise ValueError(f"Плотность воздуха не может быть отрицательной ({self.air_density})")
+        if self.density_scale_height <= 0:
+            raise ValueError(f"Высота однородной атмосферы должна быть больше 0 ({self.density_scale_height})")
+        if self.dt <= 0:
+            raise ValueError(f"Шаг Δt должен быть больше 0 ({self.dt})")
+        if self.max_time <= 0:
+            raise ValueError(f"Предел времени должен быть больше 0 ({self.max_time})")
+        if not (0.0 <= self.restitution <= 1.0):
+            raise ValueError(f"Коэффициент восстановления должен быть в диапазоне [0, 1] ({self.restitution})")
+        if self.max_bounces < 0:
+            raise ValueError(f"Максимум отскоков не может быть отрицательным ({self.max_bounces})")
+        if self.target_size <= 0:
+            raise ValueError(f"Размер мишени должен быть больше 0 ({self.target_size})")
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict) -> "SimulationConfig":
+        if not isinstance(data, dict):
+            raise ValueError("Файл настроек должен содержать JSON-объект")
         valid_fields = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in data.items() if k in valid_fields})
 

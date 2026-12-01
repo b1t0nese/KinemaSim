@@ -93,10 +93,12 @@ class _Physics:
 
 
 def _step_euler(p: _Physics, state: tuple, dt: float) -> tuple:
-    """Симплектический (полунеявный) Эйлер: быстрый, но менее точный."""
+    """Симплектический (полунеявный) Эйлер: сначала скорость, затем координата."""
     x, y, vx, vy = state
     ax, ay = p.acceleration(x, y, vx, vy)
-    return x + vx * dt, y + vy * dt, vx + ax * dt, vy + ay * dt
+    vx_new = vx + ax * dt
+    vy_new = vy + ay * dt
+    return x + vx_new * dt, y + vy_new * dt, vx_new, vy_new
 
 
 def _step_verlet(p: _Physics, state: tuple, dt: float) -> tuple:
@@ -145,42 +147,61 @@ def simulate(config: SimulationConfig) -> SimulationResult:
              config.speed * sin(radians(config.angle)))
     t = 0.0
     bounces_done = 0
+    ax0, ay0 = physics.acceleration(*state)
     result.t.append(t); result.x.append(state[0]); result.y.append(state[1])
     result.vx.append(state[2]); result.vy.append(state[3])
-    result.ax.append(0.0); result.ay.append(-config.gravity)
+    result.ax.append(ax0); result.ay.append(ay0)
 
     steps = int(config.max_time / dt) + 2
     steps = min(steps, MAX_STEPS)
     for _ in range(steps):
-        state = step(physics, state, dt)
-        t += dt
-        x, y, vx, vy = state
+        next_state = step(physics, state, dt)
+        t_next = t + dt
+        x, y, vx, vy = next_state
 
         if y < 0.0:  # столкновение с землёй
-            f = result.y[-1] / (result.y[-1] - y) if result.y[-1] != y else 0.5
-            x = _lerp(result.x[-1], x, f); y = 0.0
-            vx = _lerp(result.vx[-1], vx, f); vy = _lerp(result.vy[-1], vy, f)
-            result.t.append(t); result.x.append(x); result.y.append(y)
-            result.vx.append(vx); result.vy.append(vy)
-            result.ax.append(0.0); result.ay.append(0.0)
-            if config.use_bounces and bounces_done < config.max_bounces:
-                if abs(vy) > BOUNCE_STOP_SPEED:
-                    bounces_done += 1
-                    result.bounces.append((t, x, y))
-                    state = (x, y, vx * 0.98, -vy * config.restitution)
-                    continue
-            result.flight_time = t
+            x0, y0, vx0, vy0 = state
+            f = y0 / (y0 - y) if y0 != y else 0.5
+            f = min(max(f, 0.0), 1.0)
+            t_hit = _lerp(t, t_next, f)
+            x_hit = _lerp(x0, x, f)
+            y_hit = 0.0
+            vx_hit = _lerp(vx0, vx, f)
+            vy_hit = _lerp(vy0, vy, f)
+            ax_hit, ay_hit = physics.acceleration(x_hit, y_hit, vx_hit, vy_hit)
+            result.t.append(t_hit); result.x.append(x_hit); result.y.append(y_hit)
+            result.vx.append(vx_hit); result.vy.append(vy_hit)
+            result.ax.append(ax_hit); result.ay.append(ay_hit)
+
+            vy_after = -vy_hit * config.restitution
+            if (config.use_bounces and bounces_done < config.max_bounces
+                    and vy_hit < 0.0 and vy_after > BOUNCE_STOP_SPEED):
+                bounces_done += 1
+                result.bounces.append((t_hit, x_hit, y_hit))
+                state = (x_hit, 0.0, vx_hit * 0.98, vy_after)
+                t = t_hit
+                continue
+
+            result.flight_time = t_hit
             result.status = "Приземление"
             break
-        if t >= config.max_time:
-            result.t.append(t); result.x.append(x); result.y.append(y)
+
+        if t_next >= config.max_time:
+            if t_next > config.max_time and t_next > t:
+                f = (config.max_time - t) / (t_next - t)
+                x = _lerp(state[0], x, f); y = _lerp(state[1], y, f)
+                vx = _lerp(state[2], vx, f); vy = _lerp(state[3], vy, f)
+                t_next = config.max_time
+            result.t.append(t_next); result.x.append(x); result.y.append(y)
             result.vx.append(vx); result.vy.append(vy)
             ax, ay = physics.acceleration(x, y, vx, vy)
             result.ax.append(ax); result.ay.append(ay)
-            result.flight_time = t
+            result.flight_time = t_next
             result.status = "Достигнут предел времени"
             break
 
+        state = next_state
+        t = t_next
         result.t.append(t); result.x.append(x); result.y.append(y)
         result.vx.append(vx); result.vy.append(vy)
         ax, ay = physics.acceleration(x, y, vx, vy)
@@ -202,7 +223,7 @@ def _compute_results(result: SimulationResult):
 
     apogee_index = max(range(len(y)), key=y.__getitem__)
     impact_speed = hypot(vx[-1], vy[-1])
-    impact_angle = degrees(atan2(-vy[-1], vx[-1])) if vx[-1] != 0 else 90.0
+    impact_angle = degrees(atan2(-vy[-1], vx[-1])) if (vx[-1] != 0 or vy[-1] != 0) else 0.0
     results = {
         "range": x[-1],
         "flight_time": result.flight_time,
@@ -219,11 +240,14 @@ def _compute_results(result: SimulationResult):
         target = _check_target(result)
         results.update(target)
 
-    results["vacuum_range"] = (cfg.speed ** 2 * sin(2 * radians(cfg.angle)) / cfg.gravity
-                               + cfg.speed * cos(radians(cfg.angle)) * sqrt(max(
-                                   (cfg.speed * sin(radians(cfg.angle))) ** 2
-                                   + 2 * cfg.gravity * cfg.height, 0.0)) / cfg.gravity
-                               if cfg.gravity > 0 else 0.0)
+    if cfg.gravity > 0:
+        rad = radians(cfg.angle)
+        vx0, vy0 = cfg.speed * cos(rad), cfg.speed * sin(rad)
+        disc = vy0 * vy0 + 2 * cfg.gravity * cfg.height
+        t_vac = max((vy0 + sqrt(max(disc, 0.0))) / cfg.gravity, 0.0)
+        results["vacuum_range"] = vx0 * t_vac
+    else:
+        results["vacuum_range"] = 0.0
     results["drag_loss"] = max(results["vacuum_range"] - results["range"], 0.0)
     result.results = results
 

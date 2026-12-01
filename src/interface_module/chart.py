@@ -1,29 +1,33 @@
-"""Универсальный виджет графика на QPainter: оси с «красивыми» делениями, сетка,
-зум колесом, панорамирование мышью, кроссхэйр, маркеры, векторные стрелки, легенда.
+"""Виджет 2D-графика на QPainter: оси с адаптивными делениями, сетка,
+зум колесом, панорамирование, кроссхэйр, маркеры, векторы, легенда.
 
-График ничего не знает о физике — работает с мировыми координатами и списками
-точек, всю логику (что показывать) задаёт окно через set_* методы."""
+График не зависит от физики — работает с мировыми координатами и сериями точек."""
 
 from math import atan2, cos, floor, log10, pow as math_pow, sin, sqrt
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import (QPainter, QPen, QColor, QBrush, QPainterPath,
-                           QPolygonF, QFont)
+                           QPolygonF, QFont, QFontDatabase)
 from PySide6.QtWidgets import QWidget
 
-MARGIN_LEFT = 58
-MARGIN_BOTTOM = 42
-MARGIN_TOP = 16
+MARGIN_LEFT = 64
+MARGIN_BOTTOM = 40
+MARGIN_TOP = 18
 MARGIN_RIGHT = 18
 
-BG_COLOR = QColor("#10131a")
-GRID_COLOR = QColor("#222837")
-AXIS_COLOR = QColor("#39415480")
-TEXT_COLOR = QColor("#8d97a8")
-CURSOR_COLOR = QColor("#5b8cff")
+BG_COLOR = QColor("#121418")
+FRAME_COLOR = QColor("#262a33")
+GRID_COLOR = QColor("#1e222b")
+ZERO_LINE_COLOR = QColor("#2d3340")
+AXIS_COLOR = QColor("#3a4150")
+TEXT_COLOR = QColor("#848d9e")
+TITLE_COLOR = QColor("#b8c0ce")
+GROUND_FILL = QColor("#171a20")
+GROUND_LINE = QColor("#363d4b")
+GROUND_HATCH = QColor("#252a35")
 
 
 def format_tick(value: float, step: float) -> str:
-    """Подпись деления оси: без хвостов нулей, с пробелом-разделителем тысяч."""
+    """Подпись деления оси: без лишних нулей, с пробелом-разделителем тысяч."""
     decimals = max(0, min(4, int(-floor(log10(step))) if step < 1 else 0))
     text = f"{value:.{decimals}f}"
     if "." in text:
@@ -45,7 +49,7 @@ def format_tick(value: float, step: float) -> str:
 
 
 def nice_step(raw: float) -> float:
-    """Шаг сетки вида 1/2/5 × 10^k, дающий ~7 делений."""
+    """Шаг сетки вида 1/2/5 × 10^k."""
     if raw <= 0:
         return 1.0
     magnitude = math_pow(10, floor(log10(raw)))
@@ -55,10 +59,17 @@ def nice_step(raw: float) -> float:
     return 10 * magnitude
 
 
-class ChartWidget(QWidget):
-    """График с набором кривых, маркеров и анимационным курсором.
+def _is_monotonic_x(points: list) -> bool:
+    for i in range(1, len(points)):
+        if points[i][0] < points[i - 1][0]:
+            return False
+    return True
 
-    Серия: словарь {points, color, width, dashed, name, visible, pickable, data}.
+
+class ChartWidget(QWidget):
+    """График с набором кривых, маркеров, векторов и анимационным курсором.
+
+    Серия: {points, color, width, dashed, name, visible, pickable, time}.
     Маркер: {x, y, color, label}. Вектор: {x, y, dx, dy, scale, color, label}.
     """
     hoverMoved = Signal(object)  # dict с ближайшей точкой серии | None
@@ -70,34 +81,48 @@ class ChartWidget(QWidget):
         self.series: list[dict] = []
         self.markers: list[dict] = []
         self.vectors: list[dict] = []
-        self.cursor: dict | None = None          # {x, y, color} — летящий снаряд
-        self.ground_y: float | None = None       # линия земли
+        self.cursor: dict | None = None
+        self.ground_y: float | None = None
+        self.title = ""
         self.x_label = ""
         self.y_label = ""
         self.equal_scale = False
         self.show_grid = True
         self.show_legend = True
-        self.view: tuple | None = None           # (xmin, xmax, ymin, ymax)
+        self.view: tuple | None = None
         self._drag_start = None
         self._hover_world = None
-        self._user_view = False                  # пользователь зумил/двигал — не рефитить на resize
-        self._font_small = QFont(self.font())
-        self._font_small.setPointSizeF(self.font().pointSizeF() * 0.92)
+        self._user_view = False
+        self._mono_flags: list[bool] = []
+
+        self._font_label = QFont(self.font())
+        self._font_label.setPointSizeF(max(self.font().pointSizeF() * 0.88, 9.5))
+
+        self._font_title = QFont(self.font())
+        self._font_title.setPointSizeF(max(self.font().pointSizeF() * 0.92, 10.0))
+        self._font_title.setWeight(QFont.Weight.DemiBold)
+
+        self._font_mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        self._font_mono.setPointSizeF(max(self.font().pointSizeF() * 0.84, 9.0))
 
     # ─── Публичный API ────────────────────────────────────────────────
 
     def set_series(self, series: list):
         self.series = series
+        self._mono_flags = [_is_monotonic_x(s.get("points", [])) for s in series]
         self.fit_all()
 
     def set_markers(self, markers: list):
         self.markers = markers
+        self.update()
 
     def set_vectors(self, vectors: list):
         self.vectors = vectors
+        self.update()
 
     def set_cursor(self, cursor: dict | None):
         self.cursor = cursor
+        self.update()
 
     def fit_all(self):
         """Подгонка вида под все видимые данные (с отступами)."""
@@ -116,16 +141,18 @@ class ChartWidget(QWidget):
             self.update()
             return
         xmin, xmax, ymin, ymax = min(xs), max(xs), min(ys), max(ys)
-        pad_x = (xmax - xmin) * 0.04 + 0.5
-        pad_y = (ymax - ymin) * 0.08 + 0.5
-        # слева мёртвый отступ не нужен: данные у нас не уходят в минус (x, t ≥ 0)
+        span_x = max(xmax - xmin, 1e-6)
+        span_y = max(ymax - ymin, 1e-6)
+        pad_x = span_x * 0.05 + (0.2 if span_x < 1.0 else 0.0)
+        pad_y = span_y * 0.10 + (0.2 if span_y < 1.0 else 0.0)
         if xmin >= 0:
             xmin = 0.0
         else:
             xmin -= pad_x
         self.view = (xmin, xmax + pad_x, ymin - pad_y, ymax + pad_y)
         if self.ground_y is not None:
-            self.view = (self.view[0], self.view[1], min(self.view[2], self.ground_y - pad_y * 0.5),
+            self.view = (self.view[0], self.view[1],
+                         min(self.view[2], self.ground_y - pad_y * 0.45),
                          self.view[3])
         self._apply_equal_scale()
         self._user_view = False
@@ -142,19 +169,20 @@ class ChartWidget(QWidget):
     # ─── Преобразования координат ─────────────────────────────────────
 
     def _plot_rect(self) -> QRectF:
-        return QRectF(MARGIN_LEFT, MARGIN_TOP,
+        top = MARGIN_TOP + (18 if self.title else 0)
+        return QRectF(MARGIN_LEFT, top,
                       max(self.width() - MARGIN_LEFT - MARGIN_RIGHT, 10),
-                      max(self.height() - MARGIN_TOP - MARGIN_BOTTOM, 10))
+                      max(self.height() - top - MARGIN_BOTTOM, 10))
 
     def _apply_equal_scale(self):
-        """Одинаковое количество метров на пиксель по осям (честная картинка)."""
+        """Одинаковое количество метров на пиксель по осям."""
         if not self.equal_scale or not self.view:
             return
         xmin, xmax, ymin, ymax = self.view
         rect = self._plot_rect()
         scale_x = (xmax - xmin) / rect.width()
         scale_y = (ymax - ymin) / rect.height()
-        scale = max(scale_x, scale_y)
+        scale = max(scale_x, scale_y, 1e-9)
         cx, cy = (xmin + xmax) / 2, (ymin + ymax) / 2
         half_w, half_h = scale * rect.width() / 2, scale * rect.height() / 2
         self.view = (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
@@ -162,8 +190,10 @@ class ChartWidget(QWidget):
     def _to_screen(self, x: float, y: float) -> QPointF:
         xmin, xmax, ymin, ymax = self.view
         rect = self._plot_rect()
-        sx = rect.left() + (x - xmin) / (xmax - xmin) * rect.width()
-        sy = rect.bottom() - (y - ymin) / (ymax - ymin) * rect.height()
+        dx = max(xmax - xmin, 1e-12)
+        dy = max(ymax - ymin, 1e-12)
+        sx = rect.left() + (x - xmin) / dx * rect.width()
+        sy = rect.bottom() - (y - ymin) / dy * rect.height()
         return QPointF(sx, sy)
 
     def _to_world(self, sx: float, sy: float) -> tuple:
@@ -178,7 +208,8 @@ class ChartWidget(QWidget):
     def wheelEvent(self, event):
         if not self.view:
             return
-        factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
+        # Прокрутка вверх — приближение, вниз — отдаление
+        factor = 1 / 1.15 if event.angleDelta().y() > 0 else 1.15
         wx, wy = self._to_world(event.position().x(), event.position().y())
         xmin, xmax, ymin, ymax = self.view
         xmin = wx + (xmin - wx) * factor
@@ -222,38 +253,42 @@ class ChartWidget(QWidget):
         self.update()
 
     def _emit_hover(self, pos):
-        """Ближайшая точка среди pickable-серий в радиусе 18 px.
-
-        Точки серии отсортированы по x, поэтому поиск ближайшей — бинарный,
-        это важно для пуль со ста тысячами точек траектории.
-        """
+        """Ближайшая точка среди pickable-серий в радиусе 18 px."""
         best = None
         best_dist = 18.0
-        for s in self.series:
+        wx, _ = self._to_world(pos.x(), pos.y())
+        for idx, s in enumerate(self.series):
             if not s.get("pickable") or not s.get("visible", True):
                 continue
             points = s["points"]
             if not points:
                 continue
-            wx, _ = self._to_world(pos.x(), pos.y())
-            lo, hi = 0, len(points) - 1
-            while lo < hi:
-                mid = (lo + hi) // 2
-                if points[mid][0] < wx:
-                    lo = mid + 1
-                else:
-                    hi = mid
-            for i in range(max(0, lo - 2), min(len(points), lo + 3)):
+            monotonic = idx < len(self._mono_flags) and self._mono_flags[idx]
+            if monotonic:
+                lo, hi = 0, len(points) - 1
+                while lo < hi:
+                    mid = (lo + hi) // 2
+                    if points[mid][0] < wx:
+                        lo = mid + 1
+                    else:
+                        hi = mid
+                candidates = range(max(0, lo - 3), min(len(points), lo + 4))
+            else:
+                candidates = range(len(points))
+
+            for i in candidates:
                 sp = self._to_screen(*points[i])
                 dist = sqrt((sp.x() - pos.x()) ** 2 + (sp.y() - pos.y()) ** 2)
                 if dist < best_dist:
                     best_dist = dist
                     best = {"series": s, "index": i}
+
         if best:
             s, i = best["series"], best["index"]
+            times = s.get("time")
             self.hoverMoved.emit({
                 "name": s.get("name", ""), "color": s.get("color"),
-                "index": i, "t": s.get("time", [None] * len(s["points"]))[i],
+                "index": i, "t": times[i] if times and i < len(times) else None,
                 "x": s["points"][i][0], "y": s["points"][i][1],
                 "world": self._hover_world,
             })
@@ -267,15 +302,23 @@ class ChartWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         painter.fillRect(self.rect(), BG_COLOR)
-        if not self.view:
-            painter.setPen(TEXT_COLOR)
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Нет данных — запустите симуляцию 🚀")
-            return
-        rect = self._plot_rect()
-        # тонкая рамка вокруг области построения
-        painter.setPen(QPen(QColor("#262c38"), 1))
+        painter.setPen(QPen(FRAME_COLOR, 1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(rect, 6, 6)
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+
+        if self.title:
+            painter.setFont(self._font_title)
+            painter.setPen(TITLE_COLOR)
+            painter.drawText(QPointF(MARGIN_LEFT, 22), self.title)
+
+        if not self.view:
+            painter.setFont(self._font_label)
+            painter.setPen(TEXT_COLOR)
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                             "Нет данных — нажмите «Запустить»")
+            return
+
+        rect = self._plot_rect()
         painter.setClipRect(rect)
 
         self._draw_grid(painter, rect)
@@ -285,6 +328,7 @@ class ChartWidget(QWidget):
         self._draw_vectors(painter)
         self._draw_cursor(painter)
         self._draw_crosshair(painter, rect)
+
         painter.setClipping(False)
         self._draw_axes(painter, rect)
         if self.show_legend:
@@ -296,68 +340,95 @@ class ChartWidget(QWidget):
         xmin, xmax, ymin, ymax = self.view
         step_x = nice_step((xmax - xmin) / 7)
         step_y = nice_step((ymax - ymin) / 6)
-        pen = QPen(GRID_COLOR, 1)
-        painter.setPen(pen)
+
         x = floor(xmin / step_x) * step_x
-        while x <= xmax:
+        while x <= xmax + step_x * 1e-6:
             sp = self._to_screen(x, 0)
+            is_zero = abs(x) < step_x * 1e-4
+            painter.setPen(QPen(ZERO_LINE_COLOR if is_zero else GRID_COLOR, 1))
             painter.drawLine(QPointF(sp.x(), rect.top()), QPointF(sp.x(), rect.bottom()))
             x += step_x
+
         y = floor(ymin / step_y) * step_y
-        while y <= ymax:
+        while y <= ymax + step_y * 1e-6:
             sp = self._to_screen(0, y)
+            is_zero = abs(y) < step_y * 1e-4
+            painter.setPen(QPen(ZERO_LINE_COLOR if is_zero else GRID_COLOR, 1))
             painter.drawLine(QPointF(rect.left(), sp.y()), QPointF(rect.right(), sp.y()))
             y += step_y
 
     def _draw_axes(self, painter, rect):
-        painter.setPen(QPen(QColor("#4a5468"), 1))
-        painter.setFont(self._font_small)
+        painter.setPen(QPen(AXIS_COLOR, 1))
         painter.drawLine(QPointF(rect.left(), rect.top()), QPointF(rect.left(), rect.bottom()))
         painter.drawLine(QPointF(rect.left(), rect.bottom()), QPointF(rect.right(), rect.bottom()))
 
         xmin, xmax, ymin, ymax = self.view
         step_x = nice_step((xmax - xmin) / 7)
         step_y = nice_step((ymax - ymin) / 6)
+
+        painter.setFont(self._font_mono)
         painter.setPen(QPen(TEXT_COLOR))
+
         x = floor(xmin / step_x) * step_x
-        while x <= xmax:
+        while x <= xmax + step_x * 1e-6:
             sp = self._to_screen(x, 0)
-            painter.drawText(QPointF(sp.x() - 16, rect.bottom() + 16), format_tick(x, step_x))
+            if rect.left() - 2 <= sp.x() <= rect.right() + 2:
+                painter.setPen(QPen(AXIS_COLOR, 1))
+                painter.drawLine(QPointF(sp.x(), rect.bottom()), QPointF(sp.x(), rect.bottom() + 4))
+                painter.setPen(QPen(TEXT_COLOR))
+                tick_rect = QRectF(sp.x() - 36, rect.bottom() + 5, 72, 16)
+                painter.drawText(tick_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                                 format_tick(x, step_x))
             x += step_x
+
         y = floor(ymin / step_y) * step_y
-        while y <= ymax:
+        while y <= ymax + step_y * 1e-6:
             sp = self._to_screen(0, y)
-            painter.drawText(QPointF(rect.left() - 50, sp.y() + 4), format_tick(y, step_y))
+            if rect.top() - 2 <= sp.y() <= rect.bottom() + 2:
+                painter.setPen(QPen(AXIS_COLOR, 1))
+                painter.drawLine(QPointF(rect.left() - 4, sp.y()), QPointF(rect.left(), sp.y()))
+                painter.setPen(QPen(TEXT_COLOR))
+                tick_rect = QRectF(4, sp.y() - 8, rect.left() - 10, 16)
+                painter.drawText(tick_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                                 format_tick(y, step_y))
             y += step_y
 
+        painter.setFont(self._font_label)
+        painter.setPen(QPen(TEXT_COLOR))
         if self.x_label:
-            painter.drawText(QPointF(rect.center().x() - len(self.x_label) * 2.6, self.height() - 6),
+            label_rect = QRectF(rect.left(), self.height() - 18, rect.width(), 16)
+            painter.drawText(label_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
                              self.x_label)
         if self.y_label:
             painter.save()
-            painter.translate(12, rect.center().y())
+            painter.translate(13, rect.center().y())
             painter.rotate(-90)
-            painter.drawText(QPointF(-len(self.y_label) * 2.6, 0), self.y_label)
+            w = painter.fontMetrics().horizontalAdvance(self.y_label)
+            painter.drawText(QPointF(-w / 2, 0), self.y_label)
             painter.restore()
 
     def _draw_ground(self, painter, rect):
         if self.ground_y is None:
             return
         sp = self._to_screen(0, self.ground_y)
+        if sp.y() <= rect.bottom():
+            fill_top = max(sp.y(), rect.top())
+            painter.fillRect(QRectF(rect.left(), fill_top, rect.width(), rect.bottom() - fill_top),
+                             GROUND_FILL)
         if rect.top() <= sp.y() <= rect.bottom():
-            painter.setPen(QPen(QColor("#3a4356"), 2))
+            painter.setPen(QPen(GROUND_LINE, 1.5))
             painter.drawLine(QPointF(rect.left(), sp.y()), QPointF(rect.right(), sp.y()))
-            painter.setPen(QPen(QColor("#2a3140"), 1))
-            step = 14
+            painter.setPen(QPen(GROUND_HATCH, 1))
+            step = 12
             y0 = sp.y()
             for x in range(int(rect.left()), int(rect.right()) + step, step):
-                painter.drawLine(QPointF(x, y0), QPointF(x - 7, y0 + 7))
+                painter.drawLine(QPointF(x, y0), QPointF(x - 6, y0 + 6))
 
     def _draw_series(self, painter):
         for s in self.series:
             if not s.get("visible", True) or not s["points"]:
                 continue
-            pen = QPen(QColor(s.get("color", "#5b8cff")), s.get("width", 2))
+            pen = QPen(QColor(s.get("color", "#4c8bf5")), s.get("width", 2.0))
             if s.get("dashed"):
                 pen.setDashPattern([5, 4])
             pen.setCosmetic(True)
@@ -370,67 +441,68 @@ class ChartWidget(QWidget):
             painter.drawPath(path)
 
     def _draw_markers(self, painter):
-        painter.setFont(self._font_small)
+        painter.setFont(self._font_label)
         rect = self._plot_rect()
         for m in self.markers:
             sp = self._to_screen(m["x"], m["y"])
-            color = QColor(m.get("color", "#ffb454"))
-            painter.setPen(QPen(color, 2))
+            color = QColor(m.get("color", "#e5c07b"))
+            painter.setPen(QPen(BG_COLOR, 1.5))
             painter.setBrush(QBrush(color))
-            painter.drawEllipse(sp, 4, 4)
+            painter.drawEllipse(sp, 3.8, 3.8)
             if m.get("label"):
                 label_width = painter.fontMetrics().horizontalAdvance(m["label"])
-                # если маркер у правого края — подпись рисуем слева от точки
                 label_x = sp.x() + 7
-                if label_x + label_width > rect.right() - 4:
+                if label_x + label_width > rect.right() - 6:
                     label_x = sp.x() - 7 - label_width
-                painter.setPen(QPen(color.lighter(120)))
-                painter.drawText(QPointF(label_x, sp.y() - 7), m["label"])
+                label_y = max(rect.top() + 14, sp.y() - 7)
+                painter.setPen(QPen(color.lighter(115)))
+                painter.drawText(QPointF(label_x, label_y), m["label"])
 
     def _draw_vectors(self, painter):
-        """Стрелки (скорость, ускорение) у летящего снаряда; длины — в пикселях."""
-        painter.setFont(self._font_small)
+        """Стрелки (скорость, ускорение) у летящего снаряда."""
+        painter.setFont(self._font_mono)
         for v in self.vectors:
             start = self._to_screen(v["x"], v["y"])
             length = sqrt(v["dx"] ** 2 + v["dy"] ** 2) * v.get("scale", 1.0) * self.width() / 900
-            length = min(length, v.get("max_px", 130))  # иначе пуля «протянет» вектор через весь график
+            length = min(length, v.get("max_px", 130))
             if length < 2:
                 continue
-            angle = atan2(-v["dy"], v["dx"])  # экранный y направлен вниз
+            angle = atan2(-v["dy"], v["dx"])
             end = QPointF(start.x() + length * cos(angle),
                           start.y() + length * sin(angle))
-            color = QColor(v.get("color", "#3ecf8e"))
-            pen = QPen(color, 2)
+            color = QColor(v.get("color", "#3fb984"))
+            pen = QPen(color, 1.8)
             pen.setCosmetic(True)
             painter.setPen(pen)
             painter.setBrush(QBrush(color))
             painter.drawLine(start, end)
             arrow = QPolygonF([
                 end,
-                QPointF(end.x() - 9 * cos(angle - 0.42), end.y() - 9 * sin(angle - 0.42)),
-                QPointF(end.x() - 9 * cos(angle + 0.42), end.y() - 9 * sin(angle + 0.42)),
+                QPointF(end.x() - 8 * cos(angle - 0.38), end.y() - 8 * sin(angle - 0.38)),
+                QPointF(end.x() - 8 * cos(angle + 0.38), end.y() - 8 * sin(angle + 0.38)),
             ])
             painter.drawPolygon(arrow)
             if v.get("label"):
-                painter.drawText(QPointF(end.x() + 4, end.y() - 4), v["label"])
+                painter.drawText(QPointF(end.x() + 5, end.y() - 3), v["label"])
 
     def _draw_cursor(self, painter):
         if not self.cursor:
             return
         sp = self._to_screen(self.cursor["x"], self.cursor["y"])
         color = QColor(self.cursor.get("color", "#ffffff"))
-        painter.setPen(QPen(color, 2))
+        painter.setPen(QPen(BG_COLOR, 2))
         painter.setBrush(QBrush(color))
-        painter.drawEllipse(sp, 6, 6)
-        painter.setBrush(QBrush(color.lighter(150)))
-        painter.drawEllipse(sp, 2.5, 2.5)
+        painter.drawEllipse(sp, 5.5, 5.5)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor("#ffffff")))
+        painter.drawEllipse(sp, 2.0, 2.0)
 
     def _draw_crosshair(self, painter, rect):
         if not self._hover_world:
             return
         wx, wy = self._hover_world
         sp = self._to_screen(wx, wy)
-        pen = QPen(QColor("#5b8cff55"), 1)
+        pen = QPen(QColor("#4c8bf555"), 1)
         pen.setDashPattern([3, 3])
         painter.setPen(pen)
         if rect.left() <= sp.x() <= rect.right():
@@ -439,25 +511,27 @@ class ChartWidget(QWidget):
             painter.drawLine(QPointF(rect.left(), sp.y()), QPointF(rect.right(), sp.y()))
 
     def _draw_legend(self, painter, rect):
-        # имена дедуплицируются: кинетическая и потенциальная энергия идут
-        # двумя сериями с одним именем запуска
         visible, seen = [], set()
         for s in self.series:
-            if s.get("name") and s.get("visible", True) and s["name"] not in seen:
-                seen.add(s["name"])
+            key = (s.get("name"), bool(s.get("dashed")))
+            if s.get("name") and s.get("visible", True) and key not in seen:
+                seen.add(key)
                 visible.append(s)
         if not visible:
             return
-        painter.setFont(self._font_small)
-        line_h = 18
+        painter.setFont(self._font_label)
+        line_h = 17
         width = max(painter.fontMetrics().horizontalAdvance(s["name"]) for s in visible) + 34
-        box = QRectF(rect.right() - width, rect.top() + 4, width, line_h * len(visible) + 6)
-        painter.setPen(QPen(QColor("#2a3140"), 1))
-        painter.setBrush(QBrush(QColor("#14171ce0")))
-        painter.drawRoundedRect(box, 6, 6)
+        box = QRectF(rect.right() - width - 6, rect.top() + 6, width, line_h * len(visible) + 8)
+        painter.setPen(QPen(QColor("#282d37"), 1))
+        painter.setBrush(QBrush(QColor("#14171ce6")))
+        painter.drawRoundedRect(box, 4, 4)
         for i, s in enumerate(visible):
-            y = box.top() + 5 + line_h * i
-            painter.setPen(QPen(QColor(s.get("color", "#5b8cff")), 3))
+            y = box.top() + 4 + line_h * i
+            pen = QPen(QColor(s.get("color", "#4c8bf5")), 2.2)
+            if s.get("dashed"):
+                pen.setDashPattern([4, 3])
+            painter.setPen(pen)
             painter.drawLine(QPointF(box.left() + 8, y + 9), QPointF(box.left() + 22, y + 9))
             painter.setPen(QPen(TEXT_COLOR))
-            painter.drawText(QPointF(box.left() + 28, y + 14), s["name"])
+            painter.drawText(QPointF(box.left() + 28, y + 13), s["name"])

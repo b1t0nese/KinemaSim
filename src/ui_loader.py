@@ -53,3 +53,11 @@ def resource_path(*parts) -> str:
     else:
         base_path = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_path, *parts)
+
+
+def load_stylesheet() -> str:
+    """Загружает QSS и подставляет абсолютные пути к SVG-иконкам."""
+    with open(resource_path("resources", "style.qss"), "r", encoding="utf-8") as f:
+        qss = f.read()
+    check_svg = resource_path("resources", "check.svg").replace("\\", "/")
+    return qss.replace("__CHECK_SVG__", check_svg)

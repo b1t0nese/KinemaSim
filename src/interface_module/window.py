@@ -1,6 +1,5 @@
 """Интерфейс главного окна: панель настроек, график траектории с проигрыванием
-полёта, панели телеметрии и итогов, история запусков, графики анализа и таблица
-данных. Логика симуляции живёт в physics/, оркестрация — в main.py."""
+полёта, телеметрия и итоги, история запусков, графики анализа и таблица данных."""
 
 import csv
 from contextlib import contextmanager
@@ -8,20 +7,35 @@ from dataclasses import dataclass
 from math import hypot
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QShortcut, QKeySequence
+from PySide6.QtGui import QColor, QFontDatabase, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHeaderView, QFileDialog,
-                               QAbstractItemView, QMessageBox, QTableWidgetItem)
+                               QAbstractItemView, QMessageBox, QTableWidgetItem,
+                               QFormLayout, QComboBox, QSizePolicy)
 
 from ui_loader import loadUi, resource_path
 from physics.config import SimulationConfig, INTEGRATORS, INTEGRATOR_NAMES, SOUND_SPEED
 from physics.presets import PROJECTILE_PRESETS, ENVIRONMENT_PRESETS
 from .chart import ChartWidget
 
-RUN_COLORS = ["#5b8cff", "#ff6b6b", "#3ecf8e", "#ffd166", "#c792ea", "#4dd0e1",
-              "#ff9f43", "#7bed9f", "#ff7ab6", "#95de64", "#64b5f6", "#f06292"]
+RUN_COLORS = [
+    "#4c8bf5", "#e06c75", "#3fb984", "#e5c07b", "#b48ead", "#56b6c2",
+    "#d19a66", "#7ec699", "#e07a9f", "#88c0d0", "#61afef", "#be5046",
+]
 MAX_TABLE_ROWS = 1000
-RENDER_POINT_LIMIT = 3000   # прореживание для отрисовки: полные данные — только в CSV/физике
+RENDER_POINT_LIMIT = 3000   # прореживание для отрисовки; полные данные — в физике и CSV
 CUSTOM_PRESET = "— вручную —"
+
+_PROJECTILE_FIELD_MAP = {
+    "mass": "spin_mass",
+    "diameter": "spin_diameter",
+    "drag_coefficient": "spin_drag",
+    "spin_rpm": "spin_spin_rpm",
+    "speed": "spin_speed",
+    "angle": "spin_angle",
+    "height": "spin_height",
+    "max_time": "spin_max_time",
+    "use_magnus": "cb_magnus",
+}
 
 
 def _decimate(values: list, stride: int) -> list:
@@ -34,8 +48,7 @@ def _decimate(values: list, stride: int) -> list:
 
 @contextmanager
 def block_signals(*widgets):
-    """Временно глушит сигналы виджетов (чтобы программная установка значений
-    не сбрасывала пресеты и не порождала каскадов)."""
+    """Временно глушит сигналы виджетов."""
     states = [w.blockSignals(True) for w in widgets]
     try:
         yield
@@ -61,9 +74,10 @@ def fmt_num(value: float, unit: str="") -> str:
     text = text.replace(",", " ")
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    if text == "":
+    if text in ("", "-0"):
         text = "0"
-    return ("-" if negative else "") + text + (f" {unit}" if unit else "")
+    sign = "-" if negative and text != "0" else ""
+    return sign + text + (f" {unit}" if unit else "")
 
 
 def fmt_dist(meters: float) -> str:
@@ -76,10 +90,17 @@ def fmt_energy(joules: float) -> str:
             else fmt_num(joules, "Дж"))
 
 
-def _table_item(text: str, dim: bool=False) -> QTableWidgetItem:
+def _table_item(text: str, dim: bool=False, mono: bool=False,
+                align_right: bool=False) -> QTableWidgetItem:
     item = QTableWidgetItem(text)
     if dim:
-        item.setForeground(QColor("#98a2b3"))
+        item.setForeground(QColor("#848d9e"))
+    if mono:
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        font.setPointSizeF(max(font.pointSizeF() * 0.92, 9.5))
+        item.setFont(font)
+    if align_right:
+        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
     return item
 
@@ -89,10 +110,37 @@ def _table_item(text: str, dim: bool=False) -> QTableWidgetItem:
 class SettingsPanel(QWidget):
     """Все параметры симуляции + пресеты. Отдаёт/принимает SimulationConfig."""
     run_requested = Signal()
+    save_config_requested = Signal()
+    load_config_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         loadUi(resource_path("interface_module", "uis", "widgets", "settings_panel.ui"), self)
+
+        for form in self.findChildren(QFormLayout):
+            form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            form.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            for row in range(form.rowCount()):
+                item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+                if item and item.widget():
+                    item.widget().setMinimumWidth(98)
+
+        # Не даём длинным названиям пресетов распирать боковую панель по ширине
+        for combo in (self.combo_preset, self.combo_environment, self.combo_integrator):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(6)
+            combo.setMinimumWidth(0)
+            combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            combo.view().setTextElideMode(Qt.TextElideMode.ElideNone)
+            combo.view().setMinimumWidth(250)
+
+        for spin in self._all_spins():
+            spin.setMinimumWidth(0)
+            spin.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
+        self.settings_scroll_content.setMinimumWidth(0)
 
         self.combo_preset.addItems([CUSTOM_PRESET, *PROJECTILE_PRESETS.keys()])
         self.combo_environment.addItems([CUSTOM_PRESET, *ENVIRONMENT_PRESETS.keys()])
@@ -102,17 +150,30 @@ class SettingsPanel(QWidget):
         self.combo_preset.currentTextChanged.connect(self._apply_projectile_preset)
         self.combo_environment.currentTextChanged.connect(self._apply_environment_preset)
         self.btn_run.clicked.connect(self.run_requested.emit)
+        self.btn_save_config.clicked.connect(self.save_config_requested.emit)
+        self.btn_load_config.clicked.connect(self.load_config_requested.emit)
 
-        # ручное редактирование любого поля сбрасывает пресеты в «вручную»
-        all_fields = (*self._all_spins(), self.cb_drag, self.cb_magnus, self.cb_buoyancy,
-                      self.cb_bounces, self.cb_target)
-        for field in all_fields:
-            if isinstance(field, type(self.cb_drag)):  # QCheckBox
-                field.toggled.connect(self._mark_custom)
-            else:
-                field.valueChanged.connect(self._mark_custom)
-        self.cb_auto_dt.toggled.connect(
-            lambda checked: self.spin_dt.setEnabled(not checked))
+        # Редактирование полей сбрасывает только соответствующий пресет
+        for widget in (self.spin_speed, self.spin_angle, self.spin_mass,
+                       self.spin_diameter, self.spin_drag, self.spin_spin_rpm):
+            widget.valueChanged.connect(self._mark_projectile_custom)
+        self.cb_magnus.toggled.connect(self._mark_projectile_custom)
+
+        for widget in (self.spin_gravity, self.spin_air_density, self.spin_scale_height):
+            widget.valueChanged.connect(self._mark_environment_custom)
+
+        self.cb_auto_dt.toggled.connect(self._sync_dependent_controls)
+        self.cb_bounces.toggled.connect(self._sync_dependent_controls)
+        self.cb_target.toggled.connect(self._sync_dependent_controls)
+        self._sync_dependent_controls()
+
+    def _sync_dependent_controls(self, *_):
+        self.spin_dt.setEnabled(not self.cb_auto_dt.isChecked())
+        self.spin_restitution.setEnabled(self.cb_bounces.isChecked())
+        target_on = self.cb_target.isChecked()
+        self.spin_target_distance.setEnabled(target_on)
+        self.spin_target_height.setEnabled(target_on)
+        self.spin_target_size.setEnabled(target_on)
 
     def _all_spins(self) -> tuple:
         return (self.spin_speed, self.spin_angle, self.spin_height, self.spin_mass,
@@ -121,22 +182,33 @@ class SettingsPanel(QWidget):
                 self.spin_max_time, self.spin_restitution, self.spin_target_distance,
                 self.spin_target_height, self.spin_target_size)
 
-    def _mark_custom(self, *_):
-        for combo in (self.combo_preset, self.combo_environment):
-            if combo.currentText() != CUSTOM_PRESET:
-                with block_signals(combo):
-                    combo.setCurrentText(CUSTOM_PRESET)
+    def _mark_projectile_custom(self, *_):
+        if self.combo_preset.currentText() != CUSTOM_PRESET:
+            with block_signals(self.combo_preset):
+                self.combo_preset.setCurrentText(CUSTOM_PRESET)
+
+    def _mark_environment_custom(self, *_):
+        if self.combo_environment.currentText() != CUSTOM_PRESET:
+            with block_signals(self.combo_environment):
+                self.combo_environment.setCurrentText(CUSTOM_PRESET)
 
     def _apply_projectile_preset(self, name: str):
         preset = PROJECTILE_PRESETS.get(name)
         if preset is None:
             return
-        with block_signals(self, *self._all_spins()):
+        defaults = SimulationConfig()
+        with block_signals(self, *self._all_spins(), self.cb_magnus):
+            # Сбрасываем max_time к базовому, чтобы пресеты пуль не «залипали» на 30 с
+            self.spin_max_time.setValue(preset.get("max_time", defaults.max_time))
             for field, value in preset.items():
-                if hasattr(self, f"spin_{field}"):
-                    getattr(self, f"spin_{field}").setValue(value)
-                elif hasattr(self, f"cb_{field}"):
-                    getattr(self, f"cb_{field}").setChecked(value)
+                widget_name = _PROJECTILE_FIELD_MAP.get(field)
+                if not widget_name or not hasattr(self, widget_name):
+                    continue
+                widget = getattr(self, widget_name)
+                if widget_name.startswith("cb_"):
+                    widget.setChecked(bool(value))
+                else:
+                    widget.setValue(value)
 
     def _apply_environment_preset(self, name: str):
         preset = ENVIRONMENT_PRESETS.get(name)
@@ -177,7 +249,7 @@ class SettingsPanel(QWidget):
     def apply_config(self, config: SimulationConfig):
         with block_signals(self, *self._all_spins(), self.combo_integrator, self.cb_auto_dt,
                            self.cb_drag, self.cb_magnus, self.cb_buoyancy, self.cb_bounces,
-                           self.cb_target):
+                           self.cb_target, self.combo_preset, self.combo_environment):
             self.spin_speed.setValue(config.speed); self.spin_angle.setValue(config.angle)
             self.spin_height.setValue(config.height); self.spin_mass.setValue(config.mass)
             self.spin_diameter.setValue(config.diameter)
@@ -190,7 +262,6 @@ class SettingsPanel(QWidget):
             self.combo_integrator.setCurrentIndex(INTEGRATORS.index(config.integrator))
             self.cb_auto_dt.setChecked(config.auto_dt)
             self.spin_dt.setValue(config.suggest_dt() if config.auto_dt else config.dt)
-            self.spin_dt.setEnabled(not config.auto_dt)
             self.spin_max_time.setValue(config.max_time)
             self.cb_drag.setChecked(config.use_drag); self.cb_magnus.setChecked(config.use_magnus)
             self.cb_buoyancy.setChecked(config.use_buoyancy)
@@ -202,6 +273,7 @@ class SettingsPanel(QWidget):
             self.spin_target_size.setValue(config.target_size)
             self.combo_preset.setCurrentText(CUSTOM_PRESET)
             self.combo_environment.setCurrentText(CUSTOM_PRESET)
+        self._sync_dependent_controls()
 
 
 # ─── Панель воспроизведения ──────────────────────────────────────────
@@ -216,6 +288,7 @@ class PlaybackBar(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         loadUi(resource_path("interface_module", "uis", "widgets", "playback_bar.ui"), self)
 
         self.slider_time.setRange(0, 1000)
@@ -224,10 +297,11 @@ class PlaybackBar(QWidget):
         self.btn_stop.clicked.connect(self.stopped.emit)
         self.btn_step.clicked.connect(lambda: self.stepped.emit(self.step_time()))
         self.btn_step_back.clicked.connect(lambda: self.stepped.emit(-self.step_time()))
-        self.slider_speed.setValue(465)  # ≈×1.0 на логарифмической шкале
+        self.slider_speed.setValue(434)  # ≈1.0× на логарифмической шкале 0.05..50
         self.slider_speed.valueChanged.connect(self._on_speed)
         self._flight_time = 0.0
         self._playing = False
+        self._on_speed(self.slider_speed.value())
 
     def step_time(self) -> float:
         """Длительность одного шага: 1/300 полёта (не меньше миллисекунды)."""
@@ -239,12 +313,12 @@ class PlaybackBar(QWidget):
     def _on_speed(self, value: int):
         """Логарифмическая шкала скорости 0.05× – 50×."""
         speed = 0.05 * (1000 ** (value / 1000))
-        self.label_speed.setText(f"×{speed:.5g}")
+        self.label_speed.setText(f"{speed:.2g}×" if speed < 10 else f"{speed:.0f}×")
         self.speed_changed.emit(speed)
 
     def set_playing(self, playing: bool):
         self._playing = playing
-        self.btn_play.setText("⏸ Пауза" if playing else "▶ Играть")
+        self.btn_play.setText("Пауза" if playing else "Играть")
         self.btn_play.setProperty("playing", playing)
         self.btn_play.style().unpolish(self.btn_play)
         self.btn_play.style().polish(self.btn_play)
@@ -254,10 +328,15 @@ class PlaybackBar(QWidget):
         self.set_time(flight_time, flight_time)
 
     def set_time(self, time: float, flight_time: float):
-        self.label_time.setText(f"t = {time:,.3f} / {flight_time:,.3f} с".replace(",", " "))
+        self.label_time.setText(f"{time:,.3f} / {flight_time:,.3f} с".replace(",", " "))
         fraction = time / flight_time if flight_time > 0 else 0.0
         with block_signals(self.slider_time):
             self.slider_time.setValue(int(fraction * 1000))
+
+    def reset(self):
+        self._flight_time = 0.0
+        self.set_playing(False)
+        self.set_time(0.0, 0.0)
 
 
 # ─── Панель итогов ───────────────────────────────────────────────────
@@ -271,15 +350,24 @@ class ResultsPanel(QWidget):
         self.table_results.setColumnCount(2)
         self.table_results.setHorizontalHeaderLabels(["Параметр", "Значение"])
         self.table_results.verticalHeader().setVisible(False)
+        self.table_results.horizontalHeader().setVisible(False)
         self.table_results.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.table_results.horizontalHeader().setStretchLastSection(True)
         self.table_results.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table_results.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table_results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table_results.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table_results.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.table_results.setShowGrid(False)
+        self.clear()
+
+    def clear(self):
+        for label in (self.val_t, self.val_x, self.val_y, self.val_v,
+                      self.val_vx, self.val_vy, self.val_mach, self.val_energy):
+            label.setText("—")
+        self.val_mach.setStyleSheet("")
         self.table_results.setRowCount(1)
-        self.table_results.setItem(0, 0, _table_item("🚀"))
-        self.table_results.setItem(0, 1, _table_item("запустите симуляцию", dim=True))
+        self.table_results.setItem(0, 0, _table_item("Нет данных", dim=True))
+        self.table_results.setItem(0, 1, _table_item("нажмите «Запустить»", dim=True, align_right=True))
 
     def set_telemetry(self, index: int, result):
         """Значения величин в точке траектории с индексом index."""
@@ -292,7 +380,8 @@ class ResultsPanel(QWidget):
         self.val_t.setText(fmt_num(t, "с")); self.val_x.setText(fmt_dist(x))
         self.val_y.setText(fmt_dist(y)); self.val_v.setText(fmt_num(speed, "м/с"))
         self.val_vx.setText(fmt_num(vx, "м/с")); self.val_vy.setText(fmt_num(vy, "м/с"))
-        self.val_mach.setText(f"{mach:.2f}" + (" ⚡" if mach >= 1 else ""))
+        self.val_mach.setText(f"{mach:.2f}")
+        self.val_mach.setStyleSheet("color: #e5c07b;" if mach >= 1.0 else "")
         self.val_energy.setText(fmt_energy(energy))
 
     def set_results(self, result):
@@ -301,28 +390,34 @@ class ResultsPanel(QWidget):
         rows = [
             ("Дальность", fmt_dist(r["range"])),
             ("Время полёта", fmt_num(r["flight_time"], "с")),
-            ("Максимальная высота", fmt_dist(r["max_height"])),
+            ("Макс. высота", fmt_dist(r["max_height"])),
             ("Апогей через", fmt_num(r["apogee_time"], "с")),
             ("Скорость падения", fmt_num(r["impact_speed"], "м/с")),
             ("Угол падения", fmt_num(r["impact_angle"], "°")),
             ("Энергия при ударе", fmt_energy(r["impact_energy"])),
-            ("Дальность без воздуха", fmt_dist(r["vacuum_range"])),
-            ("Потеря из-за воздуха", fmt_dist(r["drag_loss"])),
+            ("Дальность в вакууме", fmt_dist(r["vacuum_range"])),
+            ("Потеря на воздух", fmt_dist(r["drag_loss"])),
             ("Отскоков", str(r["bounces"])),
         ]
         if result.config.target_enabled:
             if r["target_hit"]:
-                rows.append(("🎯 Цель", f"ПОПАДАНИЕ (откл. {fmt_num(r['target_deviation'], 'м')})"))
+                rows.append(("Мишень", f"попадание ({fmt_num(r['target_deviation'], 'м')})"))
             elif r["target_deviation"] is None:
-                rows.append(("🎯 Цель", "не долетел"))
+                rows.append(("Мишень", "не долетел"))
             else:
-                rows.append(("🎯 Цель", f"промах на {fmt_num(abs(r['target_deviation']), 'м')}"))
+                rows.append(("Мишень", f"промах {fmt_num(abs(r['target_deviation']), 'м')}"))
         rows.append(("Статус", result.status))
         table = self.table_results
         table.setRowCount(len(rows))
         for row, (name, value) in enumerate(rows):
-            table.setItem(row, 0, _table_item(name))
-            table.setItem(row, 1, _table_item(value))
+            table.setItem(row, 0, _table_item(name, dim=True))
+            val_item = _table_item(value, mono=(name not in ("Статус", "Мишень")), align_right=True)
+            if name == "Мишень":
+                if r.get("target_hit"):
+                    val_item.setForeground(QColor("#3fb984"))
+                else:
+                    val_item.setForeground(QColor("#e06c75"))
+            table.setItem(row, 1, val_item)
         table.resizeRowsToContents()
 
 
@@ -338,8 +433,7 @@ class RunRecord:
 
 
 class RunsPanel(QWidget):
-    """Таблица запусков: галочка слева — показывать траекторию, клик по строке —
-    сделать запуск активным (графики, телеметрия, таблица данных)."""
+    """Таблица запусков: маркер слева — видимость, клик по строке — выбор запуска."""
     run_selected = Signal(int)
     runs_changed = Signal()
 
@@ -347,9 +441,9 @@ class RunsPanel(QWidget):
         super().__init__(parent)
         loadUi(resource_path("interface_module", "uis", "widgets", "runs_panel.ui"), self)
         self.table_runs.setColumnCount(5)
-        self.table_runs.setHorizontalHeaderLabels(["", "Запуск", "Дальность", "Высота", "t полёта"])
+        self.table_runs.setHorizontalHeaderLabels(["", "Запуск", "Дальн.", "Высота", "Время"])
         self.table_runs.verticalHeader().setVisible(False)
-        self.table_runs.setSortingEnabled(False)  # порядок строк = порядок записей
+        self.table_runs.setSortingEnabled(False)
         header = self.table_runs.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -373,29 +467,38 @@ class RunsPanel(QWidget):
     def _on_click(self, row: int, column: int):
         if not 0 <= row < len(self.records):
             return
-        if column == 0:  # галочка видимости
+        if column == 0:
             self.records[row].visible = not self.records[row].visible
+            self._refresh()
+            self.runs_changed.emit()
         else:
             self.active_index = row
-        self._refresh()
-        self.runs_changed.emit()
-        self.run_selected.emit(self.active_index)
+            self._refresh()
+            self.runs_changed.emit()
+            self.run_selected.emit(self.active_index)
 
     def _delete_selected(self):
         row = self.table_runs.currentRow()
+        if row < 0:
+            row = self.active_index
         if 0 <= row < len(self.records):
             del self.records[row]
-            self.active_index = min(self.active_index, len(self.records) - 1)
+            if not self.records:
+                self.active_index = -1
+            elif row < self.active_index:
+                self.active_index -= 1
+            else:
+                self.active_index = min(self.active_index, len(self.records) - 1)
             self._refresh()
             self.runs_changed.emit()
-            if self.records:
-                self.run_selected.emit(self.active_index)
+            self.run_selected.emit(self.active_index)
 
     def clear(self):
         self.records.clear()
         self.active_index = -1
         self._refresh()
         self.runs_changed.emit()
+        self.run_selected.emit(-1)
 
     def active(self) -> RunRecord | None:
         if 0 <= self.active_index < len(self.records):
@@ -408,9 +511,10 @@ class RunsPanel(QWidget):
         for row, record in enumerate(self.records):
             visible_item = _table_item("●" if record.visible else "○")
             visible_item.setForeground(QColor(record.color))
-            visible_item.setToolTip("Клик — показать/скрыть траекторию")
+            visible_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            visible_item.setToolTip("Показать или скрыть траекторию")
             name_item = _table_item(record.name)
-            name_item.setForeground(QColor(record.color if record.visible else "#98a2b3"))
+            name_item.setForeground(QColor("#e6e9ef" if record.visible else "#687080"))
             if row == self.active_index:
                 font = name_item.font()
                 font.setBold(True)
@@ -420,7 +524,9 @@ class RunsPanel(QWidget):
             for column, text in ((2, fmt_dist(record.result.results["range"])),
                                  (3, fmt_dist(record.result.results["max_height"])),
                                  (4, fmt_num(record.result.results["flight_time"], "с"))):
-                table.setItem(row, column, _table_item(text, dim=True))
+                table.setItem(row, column, _table_item(text, dim=True, mono=True, align_right=True))
+        if 0 <= self.active_index < len(self.records):
+            table.selectRow(self.active_index)
 
 
 # ─── Главное окно ────────────────────────────────────────────────────
@@ -434,7 +540,7 @@ class MainWindowUI(QMainWindow):
         loadUi(resource_path("interface_module", "uis", "mainwindow.ui"), self)
 
         self.settings_panel = SettingsPanel()
-        self.settings_scroll_content.layout().addWidget(self.settings_panel)
+        self.settings_container.layout().addWidget(self.settings_panel)
 
         self.playback_bar = PlaybackBar()
         self.playback_layout.addWidget(self.playback_bar)
@@ -449,16 +555,17 @@ class MainWindowUI(QMainWindow):
         self.chart.ground_y = 0.0
         self.chart.x_label = "x, м"
         self.chart.y_label = "y, м"
-        self.chart.setToolTip("Колесо — зум, ЛКМ — сдвиг, двойной клик — сброс вида.\nНаведите на траекторию, чтобы увидеть значения.")
+        self.chart.setToolTip("Колесо — зум, ЛКМ — сдвиг, двойной клик — сброс вида.\nНаведите на траекторию, чтобы увидеть координаты.")
         self.chart_layout.addWidget(self.chart)
 
         self.analysis_charts = {}
         for key, title, x_label, y_label in (
-                ("h", "Высота — время", "t, с", "y, м"),
-                ("v", "Скорость — время", "t, с", "|v|, м/с"),
-                ("e", "Энергия — время", "t, с", "E, Дж"),
-                ("a", "Ускорение — время", "t, с", "|a|, м/с²")):
+                ("h", "Высота от времени", "t, с", "y, м"),
+                ("v", "Скорость от времени", "t, с", "|v|, м/с"),
+                ("e", "Энергия от времени", "t, с", "E, Дж"),
+                ("a", "Ускорение от времени", "t, с", "|a|, м/с²")):
             chart = ChartWidget()
+            chart.title = title
             chart.x_label, chart.y_label = x_label, y_label
             chart.setToolTip(f"{title}: колесо — зум, ЛКМ — сдвиг, двойной клик — сброс")
             self.analysis_charts[key] = chart
@@ -466,7 +573,7 @@ class MainWindowUI(QMainWindow):
 
         self.splitter_main.setStretchFactor(0, 3)
         self.splitter_main.setStretchFactor(1, 1)
-        self.splitter_main.setSizes([1000, 380])
+        self.splitter_main.setSizes([960, 340])
 
         self.table_data.setColumnCount(7)
         self.table_data.setHorizontalHeaderLabels(
@@ -490,9 +597,9 @@ class MainWindowUI(QMainWindow):
         self.runs_panel.runs_changed.connect(self._update_all_charts)
         self.runs_panel.run_selected.connect(self._select_run)
 
-        self.cb_equal_scale.toggled.connect(self._apply_chart_options)
-        self.cb_show_vectors.toggled.connect(self._apply_chart_options)
-        self.cb_show_grid.toggled.connect(self._apply_chart_options)
+        self.cb_equal_scale.toggled.connect(self._on_equal_scale_toggled)
+        self.cb_show_vectors.toggled.connect(self._on_vectors_toggled)
+        self.cb_show_grid.toggled.connect(self._on_grid_toggled)
         self.btn_reset_view.clicked.connect(self._reset_views)
         self.btn_export_png.clicked.connect(self.export_png)
 
@@ -500,9 +607,10 @@ class MainWindowUI(QMainWindow):
         QShortcut(QKeySequence(Qt.Key.Key_Right), self, lambda: self.step_playback())
         QShortcut(QKeySequence(Qt.Key.Key_Left), self, lambda: self.step_playback(back=True))
 
-        self.statusBar().showMessage("Готово к запуску 🚀")
+        self.statusBar().showMessage("Готово к запуску")
         self.chart.hoverMoved.connect(self._on_chart_hover)
-        self._apply_chart_options()
+        self.chart.equal_scale = self.cb_equal_scale.isChecked()
+        self._on_grid_toggled()
 
     # ─── Симуляция и история ─────────────────────────────────────────
 
@@ -512,19 +620,29 @@ class MainWindowUI(QMainWindow):
         index = self.runs_panel.add(RunRecord(name=name, color=color, result=result))
         self._select_run(index)
         self._update_all_charts()
-        self.playback_bar.set_flight_time(result.flight_time)
-        self.stop_playback()
-        self.fill_data_table(result)
-        self.toggle_play(True)  # сразу показываем полёт
+        self.toggle_play(True)
         return index
+
+    def _clear_active_display(self):
+        self._play_timer.stop()
+        self._play_time = 0.0
+        self.playback_bar.reset()
+        self.results_panel.clear()
+        self.table_data.setRowCount(0)
+        self.label_points.setText("Нет данных")
+        self.chart.set_cursor(None)
+        self.chart.set_vectors([])
+        self.chart.set_markers([])
 
     def _select_run(self, index: int):
         record = self.runs_panel.active()
-        if record:
-            self.results_panel.set_results(record.result)
-            self.fill_data_table(record.result)
-            self.playback_bar.set_flight_time(record.result.flight_time)
-            self.stop_playback()
+        if not record:
+            self._clear_active_display()
+            return
+        self.results_panel.set_results(record.result)
+        self.fill_data_table(record.result)
+        self.playback_bar.set_flight_time(record.result.flight_time)
+        self.stop_playback()
 
     def _update_all_charts(self):
         self._update_trajectory_chart()
@@ -542,30 +660,30 @@ class MainWindowUI(QMainWindow):
             stride = max(1, len(result.t) // RENDER_POINT_LIMIT)
             series.append({
                 "points": list(zip(_decimate(result.x, stride), _decimate(result.y, stride))),
-                "color": record.color, "width": 2.6 if active else 1.8,
+                "color": record.color, "width": 2.4 if active else 1.5,
                 "name": record.name, "pickable": active,
                 "time": _decimate(result.t, stride),
             })
             if active:
                 markers.append({"x": result.results["apogee_distance"],
-                                "y": result.results["max_height"], "color": "#ffd166",
+                                "y": result.results["max_height"], "color": "#e5c07b",
                                 "label": f"апогей {fmt_num(result.results['max_height'], 'м')}"})
                 markers.append({"x": result.x[-1], "y": result.y[-1],
-                                "color": "#ff6b6b", "label": "падение"})
+                                "color": "#e06c75", "label": "падение"})
                 for _, bounce_x, bounce_y in result.bounces:
-                    markers.append({"x": bounce_x, "y": bounce_y, "color": "#ff9f43"})
+                    markers.append({"x": bounce_x, "y": bounce_y, "color": "#d19a66"})
                 if result.config.target_enabled:
                     half = result.config.target_size / 2
                     d, h = result.config.target_distance, result.config.target_height
                     series.append({"points": [(d, h - half), (d, h + half)],
-                                   "color": "#98a2b3", "width": 4, "name": "цель"})
+                                   "color": "#9aa3b2", "width": 3.5, "name": "мишень"})
                     if result.results["target_y"] is not None:
                         hit = result.results["target_hit"]
                         deviation = result.results["target_deviation"]
                         target_marker = {
                             "x": d, "y": result.results["target_y"],
-                            "color": "#3ecf8e" if hit else "#ff6b6b",
-                            "label": ("🎯 попадание" if hit else
+                            "color": "#3fb984" if hit else "#e06c75",
+                            "label": ("попадание" if hit else
                                       f"промах {fmt_num(abs(deviation), 'м')}")}
         if target_marker:
             markers.append(target_marker)
@@ -574,9 +692,7 @@ class MainWindowUI(QMainWindow):
         self._update_cursor()
 
     def _update_analysis_charts(self):
-        """Четыре графика: высота, скорость, энергия, ускорение — по времени.
-        Считаются только по прореженным точкам ( RENDER_POINT_LIMIT ), иначе
-        пульные запуски с сотнями тысяч шагов рисуются секундами."""
+        """Четыре графика: высота, скорость, энергия (кин. и пот.), ускорение по времени."""
         chart_series = {}
         for record in self.runs_panel.records:
             if not record.visible:
@@ -592,13 +708,21 @@ class MainWindowUI(QMainWindow):
                 speeds.append(result.speed_at(-1))
                 accels.append(hypot(result.ax[-1], result.ay[-1]))
             active = record is self.runs_panel.active()
-            base = {"color": record.color, "width": 2.4 if active else 1.6, "name": record.name}
+            width = 2.2 if active else 1.4
+            base = {"color": record.color, "width": width, "name": record.name}
             chart_series.setdefault("h", []).append({**base, "points": list(zip(t, y))})
             chart_series.setdefault("v", []).append({**base, "points": list(zip(t, speeds))})
-            chart_series.setdefault("e", []).append({**base, "points": list(zip(t, [
-                mass * v * v / 2 for v in speeds]))})
-            chart_series.setdefault("e", []).append({**base, "points": list(zip(t, [
-                mass * g * h for h in y]))})
+            chart_series.setdefault("e", []).append({
+                "color": record.color, "width": width, "dashed": False,
+                "name": f"{record.name} · E кин.",
+                "points": list(zip(t, [mass * v * v / 2 for v in speeds])),
+            })
+            chart_series.setdefault("e", []).append({
+                "color": QColor(record.color).lighter(125).name(),
+                "width": max(width - 0.4, 1.2), "dashed": True,
+                "name": f"{record.name} · E пот.",
+                "points": list(zip(t, [mass * g * h for h in y])),
+            })
             chart_series.setdefault("a", []).append({**base, "points": list(zip(t, accels))})
         for key, chart in self.analysis_charts.items():
             chart.set_series(chart_series.get(key, []))
@@ -652,6 +776,7 @@ class MainWindowUI(QMainWindow):
         record = self.runs_panel.active()
         if not record:
             self._play_timer.stop()
+            self.playback_bar.set_playing(False)
             return
         self._play_time += 0.016 * self._play_speed
         if self._play_time >= record.result.flight_time:
@@ -676,11 +801,11 @@ class MainWindowUI(QMainWindow):
             v0 = result.config.speed or 1.0
             a0 = max(result.config.gravity, 0.1)
             vectors.append({"x": x, "y": y, "dx": result.vx[index] / v0,
-                            "dy": result.vy[index] / v0, "scale": 160, "max_px": 150,
-                            "color": "#3ecf8e", "label": "v"})
+                            "dy": result.vy[index] / v0, "scale": 160, "max_px": 140,
+                            "color": "#3fb984", "label": "v"})
             vectors.append({"x": x, "y": y, "dx": result.ax[index] / a0,
-                            "dy": result.ay[index] / a0, "scale": 55, "max_px": 120,
-                            "color": "#ff9f43", "label": "a"})
+                            "dy": result.ay[index] / a0, "scale": 55, "max_px": 115,
+                            "color": "#d19a66", "label": "a"})
         self.chart.set_vectors(vectors)
         self.results_panel.set_telemetry(index, result)
 
@@ -690,22 +815,25 @@ class MainWindowUI(QMainWindow):
         stride = max(1, len(result.t) // MAX_TABLE_ROWS)
         self.table_data.setRowCount(0)
         rows = list(range(0, len(result.t), stride))
+        if result.t and rows[-1] != len(result.t) - 1:
+            rows.append(len(result.t) - 1)
         dt_real = result.t[1] - result.t[0] if len(result.t) > 1 else 0
+        total_str = f"{len(result.t):,}".replace(",", " ")
         self.label_points.setText(
-            f"{len(result.t):,} точек, показана каждая {stride}-я (Δt = {dt_real:g} с)"
-            .replace(",", " "))
+            f"{total_str} точек, показана каждая {stride}-я (Δt = {dt_real:g} с)")
         self.table_data.setRowCount(len(rows))
         for row, i in enumerate(rows):
             values = (result.t[i], result.x[i], result.y[i], result.vx[i], result.vy[i],
                       hypot(result.vx[i], result.vy[i]), hypot(result.ax[i], result.ay[i]))
             for column, value in enumerate(values):
-                self.table_data.setItem(row, column, _table_item(fmt_num(value)))
+                self.table_data.setItem(row, column,
+                                        _table_item(fmt_num(value), mono=True, align_right=True))
 
-    def export_csv(self, path: str):
+    def export_csv(self, path: str) -> bool:
         record = self.runs_panel.active()
         if not record:
             QMessageBox.information(self, "Экспорт CSV", "Сначала запустите симуляцию.")
-            return
+            return False
         result = record.result
         with open(path, "w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file, delimiter=";")
@@ -715,9 +843,10 @@ class MainWindowUI(QMainWindow):
                                  f"{result.vx[i]:.4f}", f"{result.vy[i]:.4f}",
                                  f"{hypot(result.vx[i], result.vy[i]):.4f}",
                                  f"{hypot(result.ax[i], result.ay[i]):.4f}"])
+        return True
 
     def export_png(self):
-        """PNG активной вкладки: график траектории или все графики анализа."""
+        """PNG активной вкладки: график траектории или графики анализа."""
         widget = self.chart if self.tabs_main.currentIndex() == 0 else self.tabs_main.currentWidget()
         path, _ = QFileDialog.getSaveFileName(self, "Экспорт графика в PNG",
                                               "kinemasim_chart.png", "PNG (*.png)")
@@ -725,16 +854,24 @@ class MainWindowUI(QMainWindow):
             if not path.endswith(".png"):
                 path += ".png"
             widget.grab().save(path)
-            self.statusBar().showMessage(f"✓ График сохранён: {path}")
+            self.statusBar().showMessage(f"График сохранён: {path}")
 
-    # ─── Прочее ──────────────────────────────────────────────────────
+    # ─── Опции графика и наведение ───────────────────────────────────
 
-    def _apply_chart_options(self):
+    def _on_equal_scale_toggled(self, *_):
         self.chart.equal_scale = self.cb_equal_scale.isChecked()
-        self.chart.show_grid = self.cb_show_grid.isChecked()
-        for chart in self.analysis_charts.values():
-            chart.show_grid = self.cb_show_grid.isChecked()
         self.chart.fit_all()
+
+    def _on_grid_toggled(self, *_):
+        show = self.cb_show_grid.isChecked()
+        self.chart.show_grid = show
+        self.chart.update()
+        for chart in self.analysis_charts.values():
+            chart.show_grid = show
+            chart.update()
+
+    def _on_vectors_toggled(self, *_):
+        self._update_cursor()
 
     def _reset_views(self):
         self.chart.fit_all()
@@ -743,8 +880,9 @@ class MainWindowUI(QMainWindow):
 
     def _on_chart_hover(self, info):
         if info and "index" in info:
+            t_str = f"t = {info['t']:.3f} с, " if info.get("t") is not None else ""
             self.statusBar().showMessage(
-                f"{info['name']}: t = {info['t']:.3f} с, x = {info['x']:.2f} м, y = {info['y']:.2f} м")
+                f"{info['name']}  |  {t_str}x = {info['x']:.2f} м, y = {info['y']:.2f} м")
         elif info and info.get("world"):
             wx, wy = info["world"]
             self.statusBar().showMessage(f"x = {fmt_num(wx, 'м')}, y = {fmt_num(wy, 'м')}")

@@ -3,13 +3,11 @@
     QT_QPA_PLATFORM=offscreen env/bin/python tests/screenshot.py"""
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QTimer
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "doc", "screenshots")
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -17,21 +15,18 @@ os.makedirs(OUT_DIR, exist_ok=True)
 
 def main():
     app = QApplication(sys.argv)
-    with open(os.path.join(os.path.dirname(__file__), "..", "src", "resources", "style.qss"),
-              encoding="utf-8") as f:
-        app.setStyleSheet(f.read())
+    from ui_loader import load_stylesheet
+    app.setStyleSheet(load_stylesheet())
 
     from interface_module.window import MainWindowUI
+    from physics.engine import simulate
+
     window = MainWindowUI()
-    window.resize(1500, 920)
+    window.resize(1480, 900)
     window.show()
 
-    # прогрев布局, чтобы offscreen-геометрия устоялась
     for _ in range(10):
         app.processEvents()
-
-    # mimic App.run_simulation: настройки из панели → simulate → add_run
-    from physics.engine import simulate
 
     def launch(preset_name):
         sp = window.settings_panel
@@ -45,6 +40,8 @@ def main():
     launch("Автомат АК-74 (5,45×39)")
     window.toggle_play(False)
     window.seek(0.8)
+    for _ in range(5):
+        app.processEvents()
 
     window.grab().save(os.path.join(OUT_DIR, "sim_tab.png"))
 
@@ -58,7 +55,7 @@ def main():
         app.processEvents()
     window.grab().save(os.path.join(OUT_DIR, "data_tab.png"))
 
-    print("✓ Скриншоты сохранены в", os.path.abspath(OUT_DIR))
+    print("Скриншоты сохранены в", os.path.abspath(OUT_DIR))
     window.close()
     app.quit()
 

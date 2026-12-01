@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>360</width>
-    <height>260</height>
+    <width>340</width>
+    <height>240</height>
    </rect>
   </property>
   <layout class="QVBoxLayout" name="runs_panel_layout">
@@ -19,14 +19,14 @@
    <item>
     <widget class="QGroupBox" name="group_runs">
      <property name="title">
-      <string>История запусков</string>
+      <string>ИСТОРИЯ ЗАПУСКОВ</string>
      </property>
      <layout class="QVBoxLayout" name="runs_box_layout">
       <property name="spacing"><number>6</number></property>
       <item>
        <widget class="QTableWidget" name="table_runs">
         <property name="toolTip">
-         <string>Галочка слева — показывать траекторию на графике. Клик по строке — выбрать запуск для графиков и таблицы данных.</string>
+         <string>Клик по маркеру слева — скрыть или показать траекторию. Клик по строке — выбрать активный запуск.</string>
         </property>
         <property name="alternatingRowColors">
          <bool>true</bool>
@@ -35,19 +35,20 @@
          <enum>QAbstractItemView::SelectRows</enum>
         </property>
         <property name="sortingEnabled">
-         <bool>true</bool>
+         <bool>false</bool>
         </property>
        </widget>
       </item>
       <item>
        <layout class="QHBoxLayout" name="runs_buttons_row">
+        <property name="spacing"><number>6</number></property>
         <item>
          <widget class="QPushButton" name="btn_delete_run">
           <property name="toolTip">
-           <string>Убрать выбранный запуск из истории</string>
+           <string>Удалить выбранный запуск из истории</string>
           </property>
           <property name="text">
-           <string>✕ Убрать выбранный</string>
+           <string>Удалить</string>
           </property>
           <property name="danger" stdset="0">
            <bool>true</bool>
@@ -56,8 +57,11 @@
         </item>
         <item>
          <widget class="QPushButton" name="btn_clear_runs">
+          <property name="toolTip">
+           <string>Очистить всю историю запусков</string>
+          </property>
           <property name="text">
-           <string>🗑 Очистить</string>
+           <string>Очистить</string>
           </property>
           <property name="danger" stdset="0">
            <bool>true</bool>
