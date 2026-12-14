@@ -15,7 +15,7 @@ from physics.engine import simulate
 from ui_loader import load_stylesheet
 
 APP_NAME = "KinemaSim"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.1.0"
 CONFIG_EXTENSION = ".kinemasim.json"
 
 
@@ -58,6 +58,7 @@ class App(QObject):
         self.sim_worker.failed.connect(self.on_simulation_failed)
         self.sim_thread.start()
         self._sim_busy = False
+        self._pending_preset_name = ""
 
         self.windowUI = MainWindowUI()
         self.init_window()
@@ -96,6 +97,7 @@ class App(QObject):
             QMessageBox.warning(self.windowUI, "Некорректные параметры", str(e))
             return
         self._sim_busy = True
+        self._pending_preset_name = self.windowUI.settings_panel.combo_preset.currentText()
         self.sim_worker.config = config
         self.sim_worker.started_at = time.perf_counter()
         self.windowUI.settings_panel.btn_run.setEnabled(False)
@@ -108,7 +110,7 @@ class App(QObject):
 
         elapsed_ms = (time.perf_counter() - self.sim_worker.started_at) * 1000
         self.run_counter += 1
-        preset_name = self.windowUI.settings_panel.combo_preset.currentText()
+        preset_name = self._pending_preset_name or self.windowUI.settings_panel.combo_preset.currentText()
         if preset_name == "— вручную —":
             name = f"Запуск {self.run_counter}"
         else:
@@ -204,7 +206,8 @@ class App(QObject):
             "<p>Симулятор и визуализация 2D-кинематики и внешней баллистики.</p>"
             "<p>Моделируются сила тяжести, квадратичное сопротивление воздуха "
             "с экспоненциальным падением плотности по высоте, ветер, эффект Магнуса, "
-            "сила Архимеда и отскоки. Интеграторы: симплектический Эйлер, Верле и Рунге–Кутта 4.</p>"
+            "сила Архимеда, наклонная и рельефная поверхность земли, отскоки и рикошеты от мишеней. "
+            "Включает живые формулы, пошаговые расчёты выстрелов и 12 графиков анализа.</p>"
             "<p style='color:#7d8594'>PySide6 · QPainter</p>")
 
 

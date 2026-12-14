@@ -34,7 +34,7 @@
       <item>
        <widget class="QLabel" name="label_app_subtitle">
         <property name="text">
-         <string>Баллистика и кинематика в 2D</string>
+         <string>Баллистика, кинематика и расчёты в 2D</string>
         </property>
        </widget>
       </item>
@@ -55,7 +55,7 @@
         <x>0</x>
         <y>0</y>
         <width>296</width>
-        <height>760</height>
+        <height>880</height>
        </rect>
       </property>
       <layout class="QVBoxLayout" name="scroll_fields_layout">
@@ -109,12 +109,12 @@
           <property name="verticalSpacing"><number>6</number></property>
           <item row="0" column="0">
            <widget class="QLabel" name="label_speed">
-            <property name="text"><string>Скорость</string></property>
+            <property name="text"><string>Скорость v₀</string></property>
            </widget>
           </item>
           <item row="0" column="1">
            <widget class="QDoubleSpinBox" name="spin_speed">
-            <property name="toolTip"><string>Начальная скорость снаряда</string></property>
+            <property name="toolTip"><string>Начальная скорость снаряда (v₀ₓ = v₀·cos α, v₀ᵧ = v₀·sin α). Можно менять перетаскиванием стрелки на графике.</string></property>
             <property name="suffix"><string> м/с</string></property>
             <property name="decimals"><number>1</number></property>
             <property name="minimum"><double>0.100000000000000</double></property>
@@ -125,30 +125,115 @@
           </item>
           <item row="1" column="0">
            <widget class="QLabel" name="label_angle">
-            <property name="text"><string>Угол</string></property>
+            <property name="text"><string>Угол α</string></property>
            </widget>
           </item>
           <item row="1" column="1">
            <widget class="QDoubleSpinBox" name="spin_angle">
-            <property name="toolTip"><string>Угол броска к горизонту (от −90° до 90°)</string></property>
+            <property name="toolTip"><string>Угол броска к горизонту (от −180° до 180°). Можно вращать стрелку прямо на графике.</string></property>
             <property name="suffix"><string> °</string></property>
             <property name="decimals"><number>1</number></property>
-            <property name="minimum"><double>-90.000000000000000</double></property>
-            <property name="maximum"><double>90.000000000000000</double></property>
+            <property name="minimum"><double>-180.000000000000000</double></property>
+            <property name="maximum"><double>180.000000000000000</double></property>
             <property name="value"><double>45.000000000000000</double></property>
            </widget>
           </item>
           <item row="2" column="0">
            <widget class="QLabel" name="label_height">
-            <property name="text"><string>Высота</string></property>
+            <property name="text"><string>Высота h</string></property>
            </widget>
           </item>
           <item row="2" column="1">
            <widget class="QDoubleSpinBox" name="spin_height">
-            <property name="toolTip"><string>Начальная высота над землёй</string></property>
+            <property name="toolTip"><string>&lt;html&gt;Начальная высота над поверхностью земли: y&lt;sub&gt;0&lt;/sub&gt; = y&lt;sub&gt;з&lt;/sub&gt;(x&lt;sub&gt;0&lt;/sub&gt;) + h. Можно перетаскивать снаряд на графике.&lt;/html&gt;</string></property>
             <property name="suffix"><string> м</string></property>
             <property name="decimals"><number>1</number></property>
             <property name="maximum"><double>10000.000000000000000</double></property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_start_x">
+            <property name="text"><string>Позиция x₀</string></property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QDoubleSpinBox" name="spin_start_x">
+            <property name="toolTip"><string>Горизонтальная координата точки старта x₀. Можно перетаскивать снаряд прямо на графике.</string></property>
+            <property name="suffix"><string> м</string></property>
+            <property name="decimals"><number>1</number></property>
+            <property name="minimum"><double>-5000.000000000000000</double></property>
+            <property name="maximum"><double>5000.000000000000000</double></property>
+            <property name="singleStep"><double>1.000000000000000</double></property>
+            <property name="value"><double>0.000000000000000</double></property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="group_ground">
+         <property name="title">
+          <string>ПОВЕРХНОСТЬ ЗЕМЛИ</string>
+         </property>
+         <layout class="QFormLayout" name="ground_form">
+          <property name="horizontalSpacing"><number>10</number></property>
+          <property name="verticalSpacing"><number>6</number></property>
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_ground_type">
+            <property name="text"><string>Профиль</string></property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QComboBox" name="combo_ground_type">
+            <property name="toolTip"><string>Форма поверхности земли: наклонная плоскость, синусоидальные холмы или уступ</string></property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="label_ground_slope">
+            <property name="text"><string>Наклон θ</string></property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="spin_ground_slope">
+            <property name="toolTip"><string>&lt;html&gt;Угол наклона земли: y&lt;sub&gt;з&lt;/sub&gt;(x) = x · tg(θ). &amp;gt;0 — подъём в гору, &amp;lt;0 — спуск под гору.&lt;/html&gt;</string></property>
+            <property name="suffix"><string> °</string></property>
+            <property name="decimals"><number>1</number></property>
+            <property name="minimum"><double>-45.000000000000000</double></property>
+            <property name="maximum"><double>45.000000000000000</double></property>
+            <property name="singleStep"><double>1.000000000000000</double></property>
+            <property name="value"><double>0.000000000000000</double></property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="label_ground_amplitude">
+            <property name="text"><string>Амплитуда</string></property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QDoubleSpinBox" name="spin_ground_amplitude">
+            <property name="toolTip"><string>Амплитуда холмов A или высота уступа H</string></property>
+            <property name="suffix"><string> м</string></property>
+            <property name="decimals"><number>1</number></property>
+            <property name="minimum"><double>-50.000000000000000</double></property>
+            <property name="maximum"><double>50.000000000000000</double></property>
+            <property name="singleStep"><double>0.500000000000000</double></property>
+            <property name="value"><double>2.000000000000000</double></property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_ground_wavelength">
+            <property name="text"><string>Период λ</string></property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QDoubleSpinBox" name="spin_ground_wavelength">
+            <property name="toolTip"><string>Период синусоиды холмов λ или координата X начала уступа</string></property>
+            <property name="suffix"><string> м</string></property>
+            <property name="decimals"><number>1</number></property>
+            <property name="minimum"><double>0.500000000000000</double></property>
+            <property name="maximum"><double>1000.000000000000000</double></property>
+            <property name="singleStep"><double>2.000000000000000</double></property>
+            <property name="value"><double>30.000000000000000</double></property>
            </widget>
           </item>
          </layout>
@@ -164,12 +249,12 @@
           <property name="verticalSpacing"><number>6</number></property>
           <item row="0" column="0">
            <widget class="QLabel" name="label_mass">
-            <property name="text"><string>Масса</string></property>
+            <property name="text"><string>Масса m</string></property>
            </widget>
           </item>
           <item row="0" column="1">
            <widget class="QDoubleSpinBox" name="spin_mass">
-            <property name="toolTip"><string>Масса снаряда</string></property>
+            <property name="toolTip"><string>&lt;html&gt;Масса снаряда m (F&lt;sub&gt;тяж&lt;/sub&gt; = m·g, E&lt;sub&gt;к&lt;/sub&gt; = ½mv²)&lt;/html&gt;</string></property>
             <property name="suffix"><string> кг</string></property>
             <property name="decimals"><number>5</number></property>
             <property name="minimum"><double>0.000050000000000</double></property>
@@ -180,12 +265,12 @@
           </item>
           <item row="1" column="0">
            <widget class="QLabel" name="label_diameter">
-            <property name="text"><string>Диаметр</string></property>
+            <property name="text"><string>Диаметр d</string></property>
            </widget>
           </item>
           <item row="1" column="1">
            <widget class="QDoubleSpinBox" name="spin_diameter">
-            <property name="toolTip"><string>Диаметр снаряда (для площади сечения); снаряд считается шаром</string></property>
+            <property name="toolTip"><string>Диаметр шара d: площадь сечения A = π·(d/2)², объём V = ⁴⁄₃π·(d/2)³</string></property>
             <property name="suffix"><string> м</string></property>
             <property name="decimals"><number>4</number></property>
             <property name="minimum"><double>0.001000000000000</double></property>
@@ -201,7 +286,7 @@
           </item>
           <item row="2" column="1">
            <widget class="QDoubleSpinBox" name="spin_drag">
-            <property name="toolTip"><string>Коэффициент лобового сопротивления (шар ≈ 0.47, пуля ≈ 0.25)</string></property>
+            <property name="toolTip"><string>&lt;html&gt;Коэффициент лобового сопротивления (шар ≈ 0.47, пуля ≈ 0.25): F&lt;sub&gt;сопр&lt;/sub&gt; = ½·ρ·C&lt;sub&gt;d&lt;/sub&gt;·A·v²&lt;/html&gt;</string></property>
             <property name="decimals"><number>2</number></property>
             <property name="maximum"><double>2.000000000000000</double></property>
             <property name="singleStep"><double>0.010000000000000</double></property>
@@ -215,7 +300,7 @@
           </item>
           <item row="3" column="1">
            <widget class="QDoubleSpinBox" name="spin_spin_rpm">
-            <property name="toolTip"><string>Вращение: больше 0 — backspin (подъёмная сила вверх), меньше 0 — topspin</string></property>
+            <property name="toolTip"><string>Вращение ω = 2π·n/60: &gt;0 — backspin (подъём вверх), &lt;0 — topspin</string></property>
             <property name="suffix"><string> об/мин</string></property>
             <property name="decimals"><number>0</number></property>
             <property name="minimum"><double>-10000.000000000000000</double></property>
@@ -236,12 +321,12 @@
           <property name="verticalSpacing"><number>6</number></property>
           <item row="0" column="0">
            <widget class="QLabel" name="label_gravity">
-            <property name="text"><string>Гравитация</string></property>
+            <property name="text"><string>Гравитация g</string></property>
            </widget>
           </item>
           <item row="0" column="1">
            <widget class="QDoubleSpinBox" name="spin_gravity">
-            <property name="toolTip"><string>Ускорение свободного падения</string></property>
+            <property name="toolTip"><string>&lt;html&gt;Ускорение свободного падения g (F&lt;sub&gt;тяж&lt;/sub&gt; = m·g)&lt;/html&gt;</string></property>
             <property name="suffix"><string> м/с²</string></property>
             <property name="decimals"><number>2</number></property>
             <property name="minimum"><double>0.100000000000000</double></property>
@@ -251,12 +336,12 @@
           </item>
           <item row="1" column="0">
            <widget class="QLabel" name="label_air_density">
-            <property name="text"><string>Плотность</string></property>
+            <property name="text"><string>Плотность ρ₀</string></property>
            </widget>
           </item>
           <item row="1" column="1">
            <widget class="QDoubleSpinBox" name="spin_air_density">
-            <property name="toolTip"><string>Плотность воздуха у земли (0 — вакуум); выше убывает экспоненциально</string></property>
+            <property name="toolTip"><string>Плотность воздуха у земли ρ₀ (0 — вакуум); ρ(y) = ρ₀·e^(−y/H)</string></property>
             <property name="suffix"><string> кг/м³</string></property>
             <property name="decimals"><number>3</number></property>
             <property name="maximum"><double>3.000000000000000</double></property>
@@ -266,12 +351,12 @@
           </item>
           <item row="2" column="0">
            <widget class="QLabel" name="label_scale_height">
-            <property name="text"><string>Масштаб атм.</string></property>
+            <property name="text"><string>Масштаб H</string></property>
            </widget>
           </item>
           <item row="2" column="1">
            <widget class="QDoubleSpinBox" name="spin_scale_height">
-            <property name="toolTip"><string>Высота однородной атмосферы: за эту высоту плотность падает в e раз</string></property>
+            <property name="toolTip"><string>Высота однородной атмосферы H в формуле ρ(y) = ρ₀·e^(−y/H)</string></property>
             <property name="suffix"><string> км</string></property>
             <property name="decimals"><number>1</number></property>
             <property name="minimum"><double>0.100000000000000</double></property>
@@ -286,7 +371,7 @@
           </item>
           <item row="3" column="1">
            <widget class="QDoubleSpinBox" name="spin_wind">
-            <property name="toolTip"><string>Скорость ветра: больше 0 — попутный, меньше 0 — встречный</string></property>
+            <property name="toolTip"><string>&lt;html&gt;Скорость ветра: v&lt;sub&gt;отн&lt;/sub&gt; = v − v&lt;sub&gt;в&lt;/sub&gt; (&amp;gt;0 — попутный, &amp;lt;0 — встречный)&lt;/html&gt;</string></property>
             <property name="suffix"><string> м/с</string></property>
             <property name="decimals"><number>1</number></property>
             <property name="minimum"><double>-100.000000000000000</double></property>
@@ -311,7 +396,7 @@
           </item>
           <item row="0" column="1">
            <widget class="QComboBox" name="combo_integrator">
-            <property name="toolTip"><string>Численный метод решения уравнений движения</string></property>
+            <property name="toolTip"><string>Численный метод решения ОДУ движения</string></property>
            </widget>
           </item>
           <item row="1" column="0">
@@ -354,36 +439,38 @@
           </item>
           <item row="4" column="0" colspan="2">
            <widget class="QCheckBox" name="cb_drag">
+            <property name="toolTip"><string>&lt;html&gt;F&lt;sub&gt;сопр&lt;/sub&gt; = −½·ρ(y)·C&lt;sub&gt;d&lt;/sub&gt;·A·|v&lt;sub&gt;отн&lt;/sub&gt;|·v&lt;sub&gt;отн&lt;/sub&gt;&lt;/html&gt;</string></property>
             <property name="text"><string>Сопротивление воздуха</string></property>
             <property name="checked"><bool>true</bool></property>
            </widget>
           </item>
           <item row="5" column="0" colspan="2">
            <widget class="QCheckBox" name="cb_magnus">
-            <property name="toolTip"><string>Подъёмная сила от вращения снаряда (эффект Магнуса)</string></property>
+            <property name="toolTip"><string>&lt;html&gt;F&lt;sub&gt;Магн&lt;/sub&gt; = ½·ρ(y)·C&lt;sub&gt;l&lt;/sub&gt;·A·|v&lt;sub&gt;отн&lt;/sub&gt;|²·n (подъёмная сила от вращения)&lt;/html&gt;</string></property>
             <property name="text"><string>Эффект Магнуса</string></property>
             <property name="checked"><bool>true</bool></property>
            </widget>
           </item>
           <item row="6" column="0" colspan="2">
            <widget class="QCheckBox" name="cb_buoyancy">
-            <property name="toolTip"><string>Выталкивающая сила воздуха (заметна для очень лёгких снарядов)</string></property>
+            <property name="toolTip"><string>&lt;html&gt;F&lt;sub&gt;Арх&lt;/sub&gt; = ρ(y)·g·V (выталкивающая сила воздуха)&lt;/html&gt;</string></property>
             <property name="text"><string>Сила Архимеда</string></property>
            </widget>
           </item>
           <item row="7" column="0" colspan="2">
            <widget class="QCheckBox" name="cb_bounces">
+            <property name="toolTip"><string>&lt;html&gt;Отражение от поверхности земли: v'&lt;sub&gt;n&lt;/sub&gt; = −e·v&lt;sub&gt;n&lt;/sub&gt;, v'&lt;sub&gt;t&lt;/sub&gt; = 0.98·v&lt;sub&gt;t&lt;/sub&gt;&lt;/html&gt;</string></property>
             <property name="text"><string>Отскоки от земли</string></property>
            </widget>
           </item>
           <item row="8" column="0">
            <widget class="QLabel" name="label_restitution">
-            <property name="text"><string>Упругость</string></property>
+            <property name="text"><string>Упругость e</string></property>
            </widget>
           </item>
           <item row="8" column="1">
            <widget class="QDoubleSpinBox" name="spin_restitution">
-            <property name="toolTip"><string>Коэффициент восстановления вертикальной скорости при отскоке</string></property>
+            <property name="toolTip"><string>Коэффициент восстановления нормальной скорости при отскоке от земли (e ∈ [0, 1])</string></property>
             <property name="decimals"><number>2</number></property>
             <property name="minimum"><double>0.000000000000000</double></property>
             <property name="maximum"><double>0.990000000000000</double></property>
@@ -397,13 +484,14 @@
        <item>
         <widget class="QGroupBox" name="group_target">
          <property name="title">
-          <string>МИШЕНЬ</string>
+          <string>КОНТРОЛЬНАЯ ПЛОСКОСТЬ</string>
          </property>
          <layout class="QFormLayout" name="target_form">
           <property name="horizontalSpacing"><number>10</number></property>
           <property name="verticalSpacing"><number>6</number></property>
           <item row="0" column="0" colspan="2">
            <widget class="QCheckBox" name="cb_target">
+            <property name="toolTip"><string>Проверочная вертикальная мишень на дистанции (снаряд проходит насквозь, фиксируется промах/попадание). Для рикошетов добавляйте щиты и круги прямо на графике.</string></property>
             <property name="text"><string>Вертикальная мишень</string></property>
            </widget>
           </item>

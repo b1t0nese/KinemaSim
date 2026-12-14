@@ -282,6 +282,7 @@ QComboBox QAbstractItemView {
 
 QCheckBox {
     spacing: 7px;
+    padding: 2px 4px 2px 0px;
     background: transparent;
     color: #cfd4de;
 }
@@ -340,6 +341,9 @@ QTableWidget#table_results {
 }
 QTableWidget::item {
     padding: 3px 6px;
+}
+QTableWidget#table_runs::item {
+    padding: 2px 4px;
 }
 QTableWidget::item:selected {
     background-color: #243859;
@@ -477,18 +481,141 @@ QStatusBar::item {
 }
 
 QToolTip {
-    background-color: #20242c;
-    color: #e2e5ea;
-    border: 1px solid #383f4d;
-    border-radius: 4px;
-    padding: 4px 8px;
-    font-size: 11.5px;
+    background-color: #1c2028;
+    color: #dce1ea;
+    border: 1px solid #323947;
+    border-radius: 3px;
+    padding: 1px 4px;
+    margin: 0px;
+    font-size: 10.5px;
 }
 
 QSplitter::handle {
     background-color: #22262e;
     width: 1px;
+    height: 1px;
 }
 QSplitter::handle:hover {
     background-color: #3b82f6;
+}
+
+/* ─── Панель вычислений над визуализатором и расширенный анализ ────── */
+
+QFrame#SimToolbar {
+    background-color: #191c22;
+    border: 1px solid #262b36;
+    border-radius: 6px;
+}
+QFrame#SimToolbar QCheckBox {
+    padding: 2px 6px 2px 0px;
+    spacing: 7px;
+    font-size: 12px;
+}
+QFrame#SimToolbar QPushButton {
+    padding: 3px 10px;
+    min-height: 20px;
+    font-size: 12px;
+}
+QWidget#toolbar_sep {
+    background-color: #2f3543;
+    border: none;
+}
+QFrame#FormulaStrip {
+    background-color: #191c22;
+    border: 1px solid #262b36;
+    border-radius: 6px;
+}
+QFrame#ExpandedChartBar, QFrame#ExpandedStatsBar {
+    background-color: #1a1d23;
+    border: 1px solid #262a33;
+    border-radius: 6px;
+}
+
+/* ─── Вкладка «Формулы» (карточки, разделитель, блоки уравнений) ──── */
+
+QFrame#LiveCalcCard {
+    background-color: #191d25;
+    border: 1px solid #2c3e5e;
+    border-left: 3px solid #3b82f6;
+    border-radius: 7px;
+}
+QFrame#LiveSubCard {
+    background-color: #13161c;
+    border: 1px solid #242936;
+    border-radius: 6px;
+}
+QWidget#SectionDividerLine {
+    background-color: #2e3544;
+    border: none;
+}
+QFrame#TheoryCard {
+    background-color: #1b1e24;
+    border: 1px solid #272c36;
+    border-radius: 7px;
+}
+QFrame#FormulaBox {
+    background-color: #12151a;
+    border: 1px solid #222733;
+    border-left: 3px solid #3b82f6;
+    border-radius: 5px;
+}
+QLabel[class="card_title"] {
+    color: #eef1f7;
+    font-size: 13px;
+    font-weight: 600;
+}
+QLabel[class="subcard_title"] {
+    color: #7ea8e6;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+}
+QLabel[class="section_heading"] {
+    color: #9aa5b8;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+}
+QLabel[class="formula_code"] {
+    color: #edf1f8;
+    font-family: "SF Mono", "Menlo", "JetBrains Mono", "Consolas", monospace;
+    font-size: 12px;
+}
+QLabel[class="badge_on"] {
+    background-color: #163327;
+    color: #3fb984;
+    border: 1px solid #255a44;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+}
+QLabel[class="badge_off"] {
+    background-color: #22262f;
+    color: #7d8594;
+    border: 1px solid #303644;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+}
+QLabel[class="tag_chip"] {
+    background-color: #141820;
+    color: #9ba8bd;
+    border: 1px solid #283040;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+}
+QLabel[class="formula_pill"] {
+    background-color: #13161b;
+    border: 1px solid #2a303c;
+    border-radius: 4px;
+    padding: 2px 8px;
+    color: #7cc4fa;
+    font-family: "SF Mono", "Menlo", "JetBrains Mono", "Consolas", monospace;
+    font-size: 11.5px;
+}
+QLabel[class="hint_bar"] {
+    color: #6d7688;
+    font-size: 11px;
 }

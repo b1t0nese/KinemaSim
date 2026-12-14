@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>340</width>
+    <width>360</width>
     <height>480</height>
    </rect>
   </property>
@@ -22,11 +22,12 @@
       <string>ТЕЛЕМЕТРИЯ</string>
      </property>
      <layout class="QGridLayout" name="telemetry_grid">
-      <property name="horizontalSpacing"><number>10</number></property>
-      <property name="verticalSpacing"><number>4</number></property>
+      <property name="horizontalSpacing"><number>8</number></property>
+      <property name="verticalSpacing"><number>3</number></property>
       <item row="0" column="0">
        <widget class="QLabel" name="cap_t">
         <property name="text"><string>t</string></property>
+        <property name="toolTip"><string>Время с момента запуска</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -39,6 +40,7 @@
       <item row="0" column="2">
        <widget class="QLabel" name="cap_v">
         <property name="text"><string>|v|</string></property>
+        <property name="toolTip"><string>Модуль скорости: |v| = √(vx² + vy²)</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -51,6 +53,7 @@
       <item row="1" column="0">
        <widget class="QLabel" name="cap_x">
         <property name="text"><string>x</string></property>
+        <property name="toolTip"><string>Горизонтальная координата</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -63,6 +66,7 @@
       <item row="1" column="2">
        <widget class="QLabel" name="cap_vx">
         <property name="text"><string>vx</string></property>
+        <property name="toolTip"><string>Горизонтальная проекция скорости</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -75,6 +79,7 @@
       <item row="2" column="0">
        <widget class="QLabel" name="cap_y">
         <property name="text"><string>y</string></property>
+        <property name="toolTip"><string>Вертикальная координата</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -87,6 +92,7 @@
       <item row="2" column="2">
        <widget class="QLabel" name="cap_vy">
         <property name="text"><string>vy</string></property>
+        <property name="toolTip"><string>Вертикальная проекция скорости</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
@@ -97,25 +103,79 @@
        </widget>
       </item>
       <item row="3" column="0">
-       <widget class="QLabel" name="cap_mach">
-        <property name="text"><string>Мах</string></property>
+       <widget class="QLabel" name="cap_a">
+        <property name="text"><string>|a|</string></property>
+        <property name="toolTip"><string>Модуль полного ускорения: |a| = √(ax² + ay²)</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
       <item row="3" column="1">
-       <widget class="QLabel" name="val_mach">
+       <widget class="QLabel" name="val_a">
         <property name="text"><string>—</string></property>
         <property name="class" stdset="0"><string>value</string></property>
        </widget>
       </item>
       <item row="3" column="2">
-       <widget class="QLabel" name="cap_energy">
-        <property name="text"><string>E</string></property>
+       <widget class="QLabel" name="cap_ax">
+        <property name="text"><string>ax</string></property>
+        <property name="toolTip"><string>Горизонтальное ускорение: ax = Fx / m</string></property>
         <property name="class" stdset="0"><string>dim</string></property>
        </widget>
       </item>
       <item row="3" column="3">
+       <widget class="QLabel" name="val_ax">
+        <property name="text"><string>—</string></property>
+        <property name="class" stdset="0"><string>value</string></property>
+       </widget>
+      </item>
+      <item row="4" column="0">
+       <widget class="QLabel" name="cap_mach">
+        <property name="text"><string>Мах</string></property>
+        <property name="toolTip"><string>Число Маха: M = |v| / 340.29</string></property>
+        <property name="class" stdset="0"><string>dim</string></property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QLabel" name="val_mach">
+        <property name="text"><string>—</string></property>
+        <property name="class" stdset="0"><string>value</string></property>
+       </widget>
+      </item>
+      <item row="4" column="2">
+       <widget class="QLabel" name="cap_ay">
+        <property name="text"><string>ay</string></property>
+        <property name="toolTip"><string>Вертикальное ускорение: ay = Fy / m</string></property>
+        <property name="class" stdset="0"><string>dim</string></property>
+       </widget>
+      </item>
+      <item row="4" column="3">
+       <widget class="QLabel" name="val_ay">
+        <property name="text"><string>—</string></property>
+        <property name="class" stdset="0"><string>value</string></property>
+       </widget>
+      </item>
+      <item row="5" column="0">
+       <widget class="QLabel" name="cap_energy">
+        <property name="text"><string>E</string></property>
+        <property name="toolTip"><string>Полная механическая энергия: E = ½mv² + mgy</string></property>
+        <property name="class" stdset="0"><string>dim</string></property>
+       </widget>
+      </item>
+      <item row="5" column="1">
        <widget class="QLabel" name="val_energy">
+        <property name="text"><string>—</string></property>
+        <property name="class" stdset="0"><string>value</string></property>
+       </widget>
+      </item>
+      <item row="5" column="2">
+       <widget class="QLabel" name="cap_vangle">
+        <property name="text"><string>θ</string></property>
+        <property name="toolTip"><string>Угол вектора скорости к горизонту: θ = arctg(vy / vx)</string></property>
+        <property name="class" stdset="0"><string>dim</string></property>
+       </widget>
+      </item>
+      <item row="5" column="3">
+       <widget class="QLabel" name="val_vangle">
         <property name="text"><string>—</string></property>
         <property name="class" stdset="0"><string>value</string></property>
        </widget>

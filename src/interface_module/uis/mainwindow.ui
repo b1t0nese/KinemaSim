@@ -60,86 +60,177 @@
        </attribute>
        <layout class="QVBoxLayout" name="sim_layout">
         <property name="leftMargin"><number>12</number></property>
-        <property name="topMargin"><number>10</number></property>
+        <property name="topMargin"><number>8</number></property>
         <property name="rightMargin"><number>12</number></property>
         <property name="bottomMargin"><number>10</number></property>
-        <property name="spacing"><number>8</number></property>
+        <property name="spacing"><number>7</number></property>
         <item>
-         <layout class="QHBoxLayout" name="options_row">
-          <property name="spacing"><number>14</number></property>
-          <item>
-           <widget class="QCheckBox" name="cb_equal_scale">
-            <property name="toolTip">
-             <string>Одинаковое соотношение метров на пиксель по осям X и Y</string>
-            </property>
-            <property name="text">
-             <string>Равный масштаб</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="cb_show_vectors">
-            <property name="toolTip">
-             <string>Показывать векторы скорости и ускорения у снаряда</string>
-            </property>
-            <property name="text">
-             <string>Векторы</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="cb_show_grid">
-            <property name="text">
-             <string>Сетка</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="options_spacer">
-            <property name="orientation">
-             <enum>Qt::Horizontal</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>40</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-          <item>
-           <widget class="QPushButton" name="btn_reset_view">
-            <property name="toolTip">
-             <string>Вернуть масштаб графика к полному виду траектории (Ctrl+R)</string>
-            </property>
-            <property name="text">
-             <string>Сбросить вид</string>
-            </property>
-            <property name="secondary" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="btn_export_png">
-            <property name="toolTip">
-             <string>Сохранить текущий график в PNG</string>
-            </property>
-            <property name="text">
-             <string>Экспорт PNG</string>
-            </property>
-            <property name="secondary" stdset="0">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-         </layout>
+         <widget class="QFrame" name="SimToolbar">
+          <layout class="QHBoxLayout" name="options_row">
+           <property name="leftMargin"><number>12</number></property>
+           <property name="topMargin"><number>5</number></property>
+           <property name="rightMargin"><number>10</number></property>
+           <property name="bottomMargin"><number>5</number></property>
+           <property name="spacing"><number>10</number></property>
+           <item>
+            <layout class="QHBoxLayout" name="view_checks_row">
+             <property name="spacing"><number>16</number></property>
+             <item>
+              <widget class="QCheckBox" name="cb_equal_scale">
+               <property name="toolTip">
+                <string>Одинаковое соотношение метров на пиксель по осям X и Y</string>
+               </property>
+               <property name="text">
+                <string>Равный масштаб</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="cb_show_vectors">
+               <property name="toolTip">
+                <string>Показывать векторы скорости v и ускорения свободного падения g у снаряда</string>
+               </property>
+               <property name="text">
+                <string>Векторы</string>
+               </property>
+               <property name="checked">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QCheckBox" name="cb_show_grid">
+               <property name="text">
+                <string>Сетка</string>
+               </property>
+               <property name="checked">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QWidget" name="toolbar_sep">
+             <property name="minimumSize"><size><width>1</width><height>18</height></size></property>
+             <property name="maximumSize"><size><width>1</width><height>18</height></size></property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="targets_tools_row">
+             <property name="spacing"><number>6</number></property>
+             <item>
+              <widget class="QLabel" name="label_targets_group">
+               <property name="text"><string>Мишени:</string></property>
+               <property name="class" stdset="0"><string>dim</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_add_rect_target">
+               <property name="toolTip">
+                <string>Добавить мишень-щит в поле (передвигайте, меняйте размер и угол прямо на графике)</string>
+               </property>
+               <property name="text">
+                <string>+ Щит</string>
+               </property>
+               <property name="secondary" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_add_circle_target">
+               <property name="toolTip">
+                <string>Добавить круглую мишень для рикошета прямо в поле</string>
+               </property>
+               <property name="text">
+                <string>+ Круг</string>
+               </property>
+               <property name="secondary" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_delete_target">
+               <property name="toolTip">
+                <string>Удалить выделенную мишень (Delete)</string>
+               </property>
+               <property name="text">
+                <string>Удалить</string>
+               </property>
+               <property name="danger" stdset="0">
+                <bool>true</bool>
+               </property>
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_clear_targets">
+               <property name="toolTip">
+                <string>Удалить все интерактивные мишени с поля</string>
+               </property>
+               <property name="text">
+                <string>Очистить</string>
+               </property>
+               <property name="secondary" stdset="0">
+                <bool>true</bool>
+               </property>
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <spacer name="options_spacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>16</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="export_tools_row">
+             <property name="spacing"><number>6</number></property>
+             <item>
+              <widget class="QPushButton" name="btn_reset_view">
+               <property name="toolTip">
+                <string>Вернуть масштаб графика к полному виду траектории (Ctrl+R)</string>
+               </property>
+               <property name="text">
+                <string>Сбросить вид</string>
+               </property>
+               <property name="secondary" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_export_png">
+               <property name="toolTip">
+                <string>Сохранить текущий график в PNG</string>
+               </property>
+               <property name="text">
+                <string>Экспорт PNG</string>
+               </property>
+               <property name="secondary" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
+         </widget>
         </item>
         <item>
          <widget class="QSplitter" name="splitter_main">
@@ -155,18 +246,19 @@
             <property name="topMargin"><number>0</number></property>
             <property name="rightMargin"><number>6</number></property>
             <property name="bottomMargin"><number>0</number></property>
+            <property name="spacing"><number>6</number></property>
            </layout>
           </widget>
           <widget class="QWidget" name="side_container">
            <property name="minimumSize">
             <size>
-             <width>290</width>
+             <width>320</width>
              <height>0</height>
             </size>
            </property>
            <property name="maximumSize">
             <size>
-             <width>380</width>
+             <width>440</width>
              <height>16777215</height>
             </size>
            </property>
@@ -175,25 +267,31 @@
             <property name="topMargin"><number>0</number></property>
             <property name="rightMargin"><number>0</number></property>
             <property name="bottomMargin"><number>0</number></property>
-            <property name="spacing"><number>8</number></property>
+            <property name="spacing"><number>0</number></property>
             <item>
-             <widget class="QWidget" name="results_container">
-              <layout class="QVBoxLayout" name="results_layout">
-               <property name="leftMargin"><number>0</number></property>
-               <property name="topMargin"><number>0</number></property>
-               <property name="rightMargin"><number>0</number></property>
-               <property name="bottomMargin"><number>0</number></property>
-              </layout>
-             </widget>
-            </item>
-            <item>
-             <widget class="QWidget" name="runs_container">
-              <layout class="QVBoxLayout" name="runs_layout">
-               <property name="leftMargin"><number>0</number></property>
-               <property name="topMargin"><number>0</number></property>
-               <property name="rightMargin"><number>0</number></property>
-               <property name="bottomMargin"><number>0</number></property>
-              </layout>
+             <widget class="QSplitter" name="splitter_side">
+              <property name="orientation">
+               <enum>Qt::Vertical</enum>
+              </property>
+              <property name="handleWidth">
+               <number>6</number>
+              </property>
+              <widget class="QWidget" name="results_container">
+               <layout class="QVBoxLayout" name="results_layout">
+                <property name="leftMargin"><number>0</number></property>
+                <property name="topMargin"><number>0</number></property>
+                <property name="rightMargin"><number>0</number></property>
+                <property name="bottomMargin"><number>4</number></property>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="runs_container">
+               <layout class="QVBoxLayout" name="runs_layout">
+                <property name="leftMargin"><number>0</number></property>
+                <property name="topMargin"><number>4</number></property>
+                <property name="rightMargin"><number>0</number></property>
+                <property name="bottomMargin"><number>0</number></property>
+               </layout>
+              </widget>
              </widget>
             </item>
            </layout>
@@ -216,52 +314,12 @@
        <attribute name="title">
         <string>Графики</string>
        </attribute>
-       <layout class="QGridLayout" name="analysis_layout">
+       <layout class="QVBoxLayout" name="analysis_root_layout">
         <property name="leftMargin"><number>12</number></property>
-        <property name="topMargin"><number>12</number></property>
+        <property name="topMargin"><number>10</number></property>
         <property name="rightMargin"><number>12</number></property>
         <property name="bottomMargin"><number>12</number></property>
-        <property name="spacing"><number>10</number></property>
-        <item row="0" column="0">
-         <widget class="QWidget" name="chart_h_container">
-          <layout class="QVBoxLayout" name="chart_h_layout">
-           <property name="leftMargin"><number>0</number></property>
-           <property name="topMargin"><number>0</number></property>
-           <property name="rightMargin"><number>0</number></property>
-           <property name="bottomMargin"><number>0</number></property>
-          </layout>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="QWidget" name="chart_v_container">
-          <layout class="QVBoxLayout" name="chart_v_layout">
-           <property name="leftMargin"><number>0</number></property>
-           <property name="topMargin"><number>0</number></property>
-           <property name="rightMargin"><number>0</number></property>
-           <property name="bottomMargin"><number>0</number></property>
-          </layout>
-         </widget>
-        </item>
-        <item row="1" column="0">
-         <widget class="QWidget" name="chart_e_container">
-          <layout class="QVBoxLayout" name="chart_e_layout">
-           <property name="leftMargin"><number>0</number></property>
-           <property name="topMargin"><number>0</number></property>
-           <property name="rightMargin"><number>0</number></property>
-           <property name="bottomMargin"><number>0</number></property>
-          </layout>
-         </widget>
-        </item>
-        <item row="1" column="1">
-         <widget class="QWidget" name="chart_a_container">
-          <layout class="QVBoxLayout" name="chart_a_layout">
-           <property name="leftMargin"><number>0</number></property>
-           <property name="topMargin"><number>0</number></property>
-           <property name="rightMargin"><number>0</number></property>
-           <property name="bottomMargin"><number>0</number></property>
-          </layout>
-         </widget>
-        </item>
+        <property name="spacing"><number>8</number></property>
        </layout>
       </widget>
       <widget class="QWidget" name="data_tab">
@@ -314,6 +372,18 @@
         <item>
          <widget class="QTableWidget" name="table_data"/>
         </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="theory_tab">
+       <attribute name="title">
+        <string>Формулы</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="theory_root_layout">
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+        <property name="spacing"><number>0</number></property>
        </layout>
       </widget>
      </widget>
